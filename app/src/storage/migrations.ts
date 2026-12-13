@@ -116,6 +116,31 @@ export const MIGRATIONS: readonly [name: string, statement: string][] = [
       PRIMARY KEY (dataset, sample_id, kind)
     )`,
   ],
+  [
+    // In-progress stretches of issues with no worklogs; the estimate rule runs over all of them at the end of a sync.
+    'v008_status_interval',
+    `CREATE TABLE IF NOT EXISTS status_interval (
+      dataset VARCHAR(16) NOT NULL,
+      issue_id VARCHAR(32) NOT NULL,
+      seq INT NOT NULL,
+      assignee_id VARCHAR(128) NULL,
+      from_at DATETIME NOT NULL,
+      to_at DATETIME NULL,
+      PRIMARY KEY (dataset, issue_id, seq)
+    )`,
+  ],
+  [
+    // A Forge SQL request is limited to 1 MiB, a map with receipts can be about that: snapshots are written in parts.
+    'v009_snapshot_chunk',
+    `CREATE TABLE IF NOT EXISTS snapshot_chunk (
+      dataset VARCHAR(16) NOT NULL,
+      period_key VARCHAR(64) NOT NULL,
+      config_hash VARCHAR(64) NOT NULL,
+      part INT NOT NULL,
+      body LONGTEXT NOT NULL,
+      PRIMARY KEY (dataset, period_key, config_hash, part)
+    )`,
+  ],
 ];
 
 let applied: Promise<string[]> | null = null;

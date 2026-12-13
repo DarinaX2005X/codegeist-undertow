@@ -1,58 +1,31 @@
-// Resolver `ui`: the routing table of the UI API (contract.ts > UiApi). Builders replace a stub with the real
-// handler in its own file and keep the table typed; the scaffold test asserts every UI_API_NAMES entry is routed.
+// Resolver `ui`: the routing table of the UI API (contract.ts > UiApi). Every name is answered by a handler in
+// handlers.ts; the scaffold test asserts every UI_API_NAMES entry is routed.
 import Resolver from '@forge/resolver';
-import type { ApiResponse, UiApiName, UiData, UiPayload } from '../api/contract';
 import { UI_API_NAMES } from '../api/contract';
-import { notConfigured } from '../api/respond';
+import { makeHandlers, respond } from './handlers';
+import { forgeServices, type Services } from './services';
+import type { UiHandler, UiRoutes } from './types';
 
-/** What Forge passes to a resolver; accountId and cloudId are trusted, payload is not. */
-export interface UiContext {
-  accountId?: string;
-  cloudId?: string;
-  installContext?: string;
-  extension?: Record<string, unknown>;
+export type { UiContext, UiHandler, UiRoutes } from './types';
+export { seedPort, devPort } from './ports';
+
+/** Routes bound to the given services; production uses Forge's, tests bring their own. */
+export function buildRoutes(getServices: () => Services): UiRoutes {
+  let handlers: ReturnType<typeof makeHandlers> | undefined;
+  const get = () => (handlers ??= makeHandlers(getServices()));
+  const route = <N extends (typeof UI_API_NAMES)[number]>(name: N): UiHandler<N> => respond(name, (p, c) => get()[name](p, c));
+  const routes = {} as { [N in (typeof UI_API_NAMES)[number]]: UiHandler<N> };
+  for (const name of UI_API_NAMES) (routes as Record<string, unknown>)[name] = route(name);
+  return routes;
 }
 
-export type UiHandler<N extends UiApiName> = (payload: UiPayload<N>, context: UiContext) => Promise<ApiResponse<UiData<N>>>;
-export type UiRoutes = { [N in UiApiName]: UiHandler<N> };
-
-const stub =
-  <N extends UiApiName>(name: N): UiHandler<N> =>
-  async () =>
-    notConfigured<UiData<N>>(name);
-
-export const routes: UiRoutes = {
-  getOverview: stub('getOverview'),
-  getMap: stub('getMap'),
-  getArea: stub('getArea'),
-  getDevActivity: stub('getDevActivity'),
-  startSync: stub('startSync'),
-  getJob: stub('getJob'),
-  saveSettings: stub('saveSettings'),
-  listProjects: stub('listProjects'),
-  listSpaces: stub('listSpaces'),
-  previewCase: stub('previewCase'),
-  buildCase: stub('buildCase'),
-  getCase: stub('getCase'),
-  listCases: stub('listCases'),
-  markReworkDone: stub('markReworkDone'),
-  seedSample: stub('seedSample'),
-  getSeed: stub('getSeed'),
-  removeSample: stub('removeSample'),
-  getIssueContext: stub('getIssueContext'),
-};
+let services: Services | undefined;
+export const routes: UiRoutes = buildRoutes(() => (services ??= forgeServices()));
 
 const resolver = new Resolver();
 for (const name of UI_API_NAMES) {
   const handler = routes[name] as UiHandler<typeof name>;
-  resolver.define(name, async ({ payload, context }) => {
-    try {
-      return await handler(payload as never, context as UiContext);
-    } catch (e) {
-      console.error(`ui.${name} failed`, e);
-      return { ok: false, error: { code: 'INTERNAL', message: 'Something went wrong on Undertow’s side. Try again.', retryable: true } };
-    }
-  });
+  resolver.define(name, async ({ payload, context }) => handler(payload as never, context as never));
 }
 
 export const ui = resolver.getDefinitions();

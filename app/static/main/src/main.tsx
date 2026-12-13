@@ -1,24 +1,26 @@
-// Global page (jira:globalPage `undertow`). Scaffold frame: kit tokens on screen and a live round trip to the resolver.
-// The map, area, cases and settings screens replace this file's App.
-import { useEffect, useState } from 'react';
-import { Logo, Notice } from '@kit';
-import type { ApiResponse, Overview } from '@contract';
+// Global page (jira:globalPage `undertow`): the shell with its routes. Screens live in map/, area/ and the folders
+// that plug into shell/routes.tsx (cases/, settings/, start/).
+import './api/bridgeShim';
+import '@kit/tokens.css';
+import '@kit/components.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { boot } from '../../shared/boot';
-import { call } from '../../shared/api';
+import { useHarness } from './api/client';
+import { App } from './shell/Shell';
 
-function App() {
-  const [res, setRes] = useState<ApiResponse<Overview> | null>(null);
-  useEffect(() => {
-    call('getOverview').then(setRes);
-  }, []);
-  return (
-    <main style={{ padding: 'var(--space-6, 24px)', display: 'grid', gap: 'var(--space-4, 16px)', maxWidth: 720 }}>
-      <Logo height={28} />
-      <Notice title="Undertow scaffold" tone="info">
-        {res === null ? 'Asking the backend…' : res.ok ? 'Backend answered.' : `Backend answered: ${res.error.code}. ${res.error.message}`}
-      </Notice>
-    </main>
+if (useHarness) {
+  // Local dev outside Jira: the Forge bridge is absent (view.theme.enable() throws), so mount directly.
+  // ?theme=dark shows the dark theme Jira would set through view.theme.enable().
+  const theme = new URLSearchParams(window.location.search).get('theme');
+  if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-color-mode', theme);
+  const el = document.getElementById('root')!;
+  el.classList.add('ut-root');
+  createRoot(el).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
   );
+} else {
+  boot(<App />);
 }
-
-boot(<App />);

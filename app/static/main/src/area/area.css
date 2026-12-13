@@ -1,0 +1,111 @@
+/* One area. Values only from kit/src/tokens.css. */
+
+.ut-crumbs { display: flex; gap: var(--s-2); align-items: center; font: var(--t-small); color: var(--text-2); margin: calc(-1 * var(--s-5)) 0 var(--s-5); }
+.ut-area__problem { display: flex; flex-direction: column; max-width: calc(760px + 2 * var(--gutter)); }
+
+.ut-area__grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--s-8); align-items: start; }
+.ut-area__side { position: sticky; top: var(--s-5); display: flex; flex-direction: column; gap: var(--s-5); }
+.ut-area__titles { display: flex; flex-direction: column; gap: var(--s-1); }
+.ut-area__strip { display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-area__cta { display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-area__typical { padding: var(--s-4); background: var(--inset); border-radius: var(--r-2); gap: var(--s-2); }
+
+.ut-area__main { display: flex; flex-direction: column; gap: var(--s-8); min-width: 0; }
+.ut-area__section { display: flex; flex-direction: column; gap: var(--s-4); }
+.ut-area__prose { max-width: var(--reading-max); }
+
+/* the ledger: what the number is made of, label at one edge and hours at the other; each row opens its issues */
+.ut-ledger { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ut-ledger__row {
+  width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--s-3); align-items: center;
+  min-height: 56px; padding: var(--s-2) var(--s-3); border: 0; background: transparent; color: var(--text); text-align: left;
+  border-radius: var(--r-1); cursor: pointer; font: inherit;
+  transition: background-color var(--d-hover) var(--ease-out);
+}
+.ut-ledger__row:hover:not(:disabled) { background: color-mix(in srgb, var(--inset) 65%, transparent); }
+.ut-ledger__row:hover:not(:disabled) .ut-ledger__h { text-decoration: underline 1.5px; text-underline-offset: 4px; }
+.ut-ledger__row:disabled { cursor: default; color: var(--text-2); }
+.ut-ledger__icon { display: inline-grid; color: var(--text-2); }
+.ut-ledger__what { display: flex; flex-direction: column; min-width: 0; }
+.ut-ledger__total { display: flex; justify-content: space-between; align-items: baseline; padding: var(--s-3) var(--s-3) 0; margin-top: var(--s-1); border-top: 1px solid var(--rule); }
+.ut-area__invested {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3);
+  padding: var(--s-3); border: 0; border-radius: var(--r-1); background: var(--inset); color: var(--text); cursor: pointer; text-align: left; font: inherit;
+  transition: background-color var(--d-hover) var(--ease-out);
+}
+.ut-area__invested:hover { background: color-mix(in srgb, var(--inset) 70%, var(--rule)); }
+
+/* week by week: columns hanging from the waterline */
+.ut-trend { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-trend__plot { position: relative; height: 180px; background: linear-gradient(to bottom, var(--sea-0), var(--sea-1)); }
+.ut-trend__surface { position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: var(--surface-line); z-index: 2; }
+.ut-trend__week {
+  position: absolute; top: 0; display: flex; flex-direction: column; justify-content: flex-end;
+  background: var(--sea-4); border-left: 2px solid var(--sea-0); border-right: 2px solid var(--sea-0);
+  transform-origin: top; animation: ut-sinkin var(--d-sink) var(--ease-settle) backwards;
+  transition: background-color var(--d-hover) var(--ease-out);
+}
+.ut-trend__week:hover { background: var(--sea-5); }
+.ut-trend__feat { display: block; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sheet) 42%, transparent) 0 1.5px, transparent 1.5px 5px); }
+.ut-trend__avg { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--text); z-index: 1; }
+.ut-trend__avg .ut-fig-s { position: absolute; right: 0; top: 4px; background: var(--sheet); padding: 1px 6px; border-radius: var(--r-1); color: var(--text); white-space: nowrap; box-shadow: var(--shadow-contact); }
+.ut-trend__axis { display: flex; justify-content: space-between; gap: var(--s-3); }
+
+/* clusters: what the case would turn into stories */
+.ut-clusters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ut-clusters__row {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 200px) 72px; gap: var(--s-4); align-items: center;
+  min-height: 52px; padding: var(--s-2) var(--s-3); border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit;
+  border-radius: var(--r-1); transition: background-color var(--d-hover) var(--ease-out);
+}
+.ut-clusters__row:hover { background: color-mix(in srgb, var(--inset) 65%, transparent); }
+.ut-clusters__row .ut-fig-m { justify-self: end; }
+.ut-clusters__what { display: flex; flex-direction: column; min-width: 0; }
+.ut-clusters__what .ut-body:first-letter { text-transform: uppercase; }
+.ut-clusters__bar { height: 6px; display: flex; }
+.ut-clusters__bar span { background: var(--sea-4); }
+
+/* code activity */
+.ut-dev { display: flex; flex-direction: column; gap: var(--s-4); }
+.ut-dev__group { display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-dev__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-dev__rows li { display: flex; justify-content: space-between; gap: var(--s-3); }
+
+/* notes from the team */
+.ut-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-4); }
+.ut-notes li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; }
+.ut-notes__text { display: flex; flex-direction: column; gap: 2px; max-width: var(--reading-max); }
+
+/* earlier cases, each with its own trench in small */
+.ut-cases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.ut-cases__row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: var(--s-4); align-items: start; padding: var(--s-3) 0; }
+.ut-cases__what { display: flex; flex-direction: column; gap: var(--s-1); max-width: var(--reading-max); }
+.ut-cases__mark { display: block; margin-top: 2px; }
+.ut-cases__water { fill: var(--sea-2); }
+.ut-cases__ground { fill: color-mix(in srgb, var(--land) 55%, var(--field)); stroke: color-mix(in srgb, var(--text) 62%, var(--land)); stroke-width: 1; }
+.ut-cases__tide { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 2 3; opacity: 0.75; }
+.ut-cases__surface { stroke: var(--surface-line); stroke-width: 1.5; }
+.ut-cases__row[data-verdict='paid_off'] .ut-cases__water { fill: var(--sea-1); }
+
+/* loading: the shapes of the side, then the calm section */
+.ut-skel { background: var(--inset); border-radius: var(--r-1); }
+.ut-skel--title { height: 30px; width: 60%; }
+.ut-skel--fig { height: 64px; width: 70%; }
+.ut-skel--line { height: 44px; width: 100%; }
+
+@container (max-width: 900px) {
+  .ut-area__grid { grid-template-columns: 1fr; gap: var(--s-7); }
+  .ut-area__side { position: static; }
+}
+@container (max-width: 600px) {
+  .ut-area__main { gap: var(--s-7); }
+  .ut-clusters__row { grid-template-columns: minmax(0, 1fr) 72px; }
+  .ut-clusters__bar { display: none; }
+  .ut-notes li { grid-template-columns: 56px minmax(0, 1fr); }
+  .ut-notes li > .ut-key { grid-column: 2; justify-self: start; }
+  .ut-cases__row { grid-template-columns: 44px minmax(0, 1fr); }
+  .ut-cases__row .ut-btn { grid-column: 2; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ut-trend__week { animation: none; }
+}

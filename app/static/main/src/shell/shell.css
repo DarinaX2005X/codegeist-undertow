@@ -1,0 +1,32 @@
+/* The frame of the global page. Values only from kit/src/tokens.css. */
+html, body { margin: 0; }
+body { background: var(--field); }
+#root { min-height: 100vh; }
+
+/* One content width (DESIGN: --content-max), one gutter; rows set their own inline padding with it,
+   so the Sounding can run edge to edge of the frame while text keeps the column. */
+.ut-shell { min-height: 100vh; container-type: inline-size; padding-bottom: var(--s-8); }
+.ut-shell > *, .ut-page > * { --gutter: max(var(--s-6), calc((100cqw - var(--content-max)) / 2)); }
+.ut-gutter { padding-inline: var(--gutter); }
+
+.ut-shell__bar {
+  padding: var(--s-5) var(--gutter) 0;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap;
+  margin-bottom: var(--s-7);
+}
+.ut-shell__home { display: inline-flex; color: var(--text); text-decoration: none; border-radius: var(--r-1); padding: var(--s-1); margin: calc(-1 * var(--s-1)); }
+.ut-shell__tools { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+
+.ut-shell__opening { padding-top: var(--s-7); }
+.ut-shell__problem { padding: 0 var(--gutter); max-width: calc(var(--reading-max) + 2 * var(--gutter)); }
+.ut-shell__missing { padding: var(--s-7) var(--gutter); display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start; }
+.ut-shell__missing .ut-body { max-width: var(--reading-max); }
+
+@container (max-width: 600px) {
+  .ut-shell > *, .ut-page > * { --gutter: var(--s-4); }
+  .ut-shell__bar { padding-top: var(--s-4); margin-bottom: var(--s-6); row-gap: var(--s-3); }
+  /* on a phone the tools take their own row under the logo; the settings stay beside the logo */
+  .ut-shell__tools { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .ut-shell__tools .ut-seg { grid-column: 1 / -1; width: 100%; }
+  .ut-shell__tools .ut-picker, .ut-shell__tools .ut-chip { width: 100%; }
+}

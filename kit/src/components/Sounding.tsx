@@ -129,7 +129,7 @@ export function Sounding({
     const scaleGutter = mini ? 0 : 48; // open water at the far edge, carrying the depth scale
     const along = down ? Math.max(height ?? 0, n * 60 + 48) : width; // length of the surface
     const across = down ? width : height ?? (mini ? 64 : 400); // surface + depth
-    const groundMin = mini ? 8 : down ? 64 : 44; // ground kept under the deepest floor for the figure
+    const groundMin = mini ? 8 : down ? 108 : 44; // ground kept under the deepest floor for the figure (on its side: room for "260.9 h" at figure l)
     const depthRoom = Math.max(40, across - land - groundMin);
     const maxH = Math.max(1, ...areas.map((a) => Math.max(a.lostHours, a.previousLostHours ?? 0)));
     const step = niceStep(maxH, mini ? 4 : down ? 3 : 5);

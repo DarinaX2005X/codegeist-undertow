@@ -73,6 +73,9 @@
 }
 [data-theme='dark'] .ut-key, :root[data-color-mode='dark'] .ut-key { color: var(--sea-6); }
 .ut-key:hover { background: color-mix(in srgb, var(--sea-3) 18%, transparent); text-decoration: underline 1px; text-underline-offset: 3px; }
+/* a key that is not in Jira (the bundled sample): ink, no plate, no underline */
+.ut-key[data-plain] { color: var(--text-2); cursor: default; }
+.ut-key[data-plain]:hover { background: none; text-decoration: none; }
 
 /* ---------------- period chip and menu ---------------- */
 .ut-picker { position: relative; display: inline-block; }
@@ -270,6 +273,8 @@
 .ut-sounding--down .ut-sounding__col { flex-direction: row; align-items: center; text-align: left; }
 .ut-sounding--down .ut-sounding__col::before { background: linear-gradient(to right, color-mix(in srgb, var(--text) 6%, transparent), transparent 80%); }
 .ut-sounding--down .ut-sounding__name { justify-content: center; padding: 0 0 0 var(--s-1); height: auto; }
+/* on its side the name column is narrow: a long feature-tax label takes a second line instead of being cut */
+.ut-sounding--down .ut-sounding__tax { white-space: normal; line-height: 1.2; }
 .ut-sounding--down .ut-sounding__stage, .ut-sounding--down .ut-sounding__empty { text-align: left; align-items: flex-start; right: auto; }
 
 /* the key under the section */

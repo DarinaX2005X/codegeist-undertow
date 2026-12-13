@@ -1,0 +1,179 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@forge/events', () => ({ Queue: class { constructor(public opts: unknown) {} } }));
+vi.mock('@forge/resolver', () => ({ default: class { define() { return this; } getDefinitions() { return {}; } } }));
+vi.mock('@forge/sql', () => ({ migrationRunner: { enqueue: () => undefined, run: async () => [] }, sql: {} }));
+
+import type { ApiResponse } from '../src/api/contract';
+import { makeEnv, type TestEnv } from './jira-testkit';
+import { site } from './jira-fixtures';
+
+const ctx = { accountId: 'acc-1' };
+type Any = ApiResponse<any>;
+const call = (env: TestEnv, name: string, payload?: unknown): Promise<Any> => (env.routes as unknown as Record<string, (p: unknown, c: unknown) => Promise<Any>>)[name]!(payload, ctx);
+const data = async (env: TestEnv, name: string, payload?: unknown) => {
+  const r = await call(env, name, payload);
+  if (!r.ok) throw new Error(`${name}: ${r.error.code} ${r.error.message}`);
+  return r.data;
+};
+
+/** The viewer's Jira: projects, permissions. */
+function withPermissions(env: TestEnv, deny: string[] = []) {
+  const inner = env.jira.request.bind(env.jira);
+  env.svc.jira = () => ({
+    request: async <T,>(m: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => {
+      const perm = /mypermissions\?projectKey=(\w+)&permissions=BROWSE_PROJECTS/.exec(path);
+      if (perm) return { status: 200, ok: true, data: { permissions: { BROWSE_PROJECTS: { havePermission: !deny.includes(perm[1]!) } } } as unknown as T };
+      if (path.includes('permissions=ADMINISTER')) return { status: 200, ok: true, data: { permissions: { ADMINISTER: { havePermission: true } } } as unknown as T };
+      if (path.startsWith('/rest/api/3/project/search')) return { status: 200, ok: true, data: { values: [{ key: 'TIDE', name: 'Tide' }, { key: 'UT1', name: 'Probe' }], isLast: true } as unknown as T };
+      return inner<T>(m, path, body);
+    },
+  });
+}
+
+describe('UI API on the bundled sample, with no Jira data', () => {
+  it('answers every call that needs no site', async () => {
+    const env = await makeEnv(site());
+    withPermissions(env);
+    const overview = await data(env, 'getOverview');
+    expect(overview.datasets.sample.source).toBe('bundled');
+    expect(overview.datasets.site.configured).toBe(false);
+    expect(overview.isJiraAdmin).toBe(true);
+    expect(overview.confluenceConnected).toBe(true);
+
+    const map = await data(env, 'getMap', { dataset: 'sample', period: 'last-90d' });
+    expect(map.dataset).toBe('sample');
+    expect(map.areas.length).toBeGreaterThanOrEqual(7);
+    expect(map.stale).toBe(false);
+    const worst = map.areas[0];
+
+    const area = await data(env, 'getArea', { dataset: 'sample', period: 'last-90d', areaId: worst.area.id });
+    expect(area.leak.hours).toBe(worst.leak.hours);
+    expect(area.leak.receipts.reduce((s: number, r: { contribution: number }) => s + r.contribution, 0)).toBeCloseTo(area.leak.hours, 1);
+
+    const cases = await data(env, 'listCases', { dataset: 'sample' });
+    expect(cases.map((c: { verdict: { state: string } }) => c.verdict.state).sort()).toEqual(['not_clear', 'paid_off']);
+    expect((await data(env, 'getCase', { caseId: cases[0].caseId })).caseId).toBe(cases[0].caseId);
+
+    const plan = await data(env, 'previewCase', { dataset: 'sample', period: 'last-90d', areaId: worst.area.id });
+    expect(plan.paybackWeeks).not.toBeNull();
+    expect(plan.stories.length).toBeGreaterThan(0);
+
+    const dev = await data(env, 'getDevActivity', { dataset: 'sample', areaId: worst.area.id });
+    expect(dev.available).toBe(false);
+    expect(await data(env, 'listProjects')).toHaveLength(2);
+    expect((await data(env, 'listSpaces'))[0].key).toBe('ENG');
+    expect((await data(env, 'getSeed')).counts.issues).toBe(0);
+    expect((await call(env, 'getIssueContext', { issueKey: 'TIDE-1' })) as Any).toMatchObject({ ok: true });
+  });
+
+  it('refuses what cannot work on the bundled sample, in words', async () => {
+    const env = await makeEnv(site());
+    withPermissions(env);
+    const map = await data(env, 'getMap', { dataset: 'sample', period: 'last-90d' });
+    const plan = await data(env, 'previewCase', { dataset: 'sample', period: 'last-90d', areaId: map.areas[0].area.id });
+    const r = await call(env, 'buildCase', { plan, epicProjectKey: 'TIDE' });
+    expect(r).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(r.ok === false && r.error.message).toMatch(/Put the sample into your Jira first/);
+    expect(await call(env, 'getArea', { dataset: 'sample', period: 'last-90d', areaId: 'nope' })).toMatchObject({ ok: false, error: { code: 'AREA_NOT_FOUND' } });
+    expect(await call(env, 'getMap', { dataset: 'moon', period: 'last-90d' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(await call(env, 'getMap', { dataset: 'sample', period: 'next-week' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(await call(env, 'seedSample')).toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+    expect(await call(env, 'getMap', { dataset: 'site', period: 'last-90d' })).toMatchObject({ ok: false, error: { code: 'NOT_CONFIGURED' } });
+    expect(await (env.routes.getOverview as (p: unknown, c: unknown) => Promise<Any>)(undefined, {})).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+  });
+});
+
+describe('settings', () => {
+  it('saves with a version, rejects a stale one, starts a sync when the scope changes', async () => {
+    const env = await makeEnv(site());
+    withPermissions(env);
+    const first = await data(env, 'saveSettings', { patch: { projectKeys: ['tide'], hourlyRate: 90, currency: 'eur' }, expectedVersion: 1 });
+    expect(first).toMatchObject({ version: 2, projectKeys: ['TIDE'], hourlyRate: 90, currency: 'EUR', ownerAccountId: 'acc-1' });
+    expect(env.queue).toHaveLength(1); // the scope changed: a full sync was queued
+    const stale = await call(env, 'saveSettings', { patch: { lookbackDays: 90 }, expectedVersion: 1 });
+    expect(stale).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT', current: { version: 2 } } });
+    expect(await call(env, 'saveSettings', { patch: { lookbackDays: 5 }, expectedVersion: 2 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(await call(env, 'saveSettings', { patch: { projectKeys: ['SECRET'] }, expectedVersion: 2 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+  });
+});
+
+describe('UI API after a sync of the site', () => {
+  const searchStories = [1, 2, 3].map((n) => ({
+    id: String(30000 + n),
+    key: `TIDE-${300 + n}`,
+    fields: {
+      summary: `Search filter ${n}`,
+      issuetype: { name: 'Story' },
+      status: { name: 'Done', statusCategory: { key: 'done' } },
+      project: { key: 'TIDE' },
+      components: [{ name: 'Search' }],
+      labels: [],
+      created: '2026-01-05T09:00:00.000+0000',
+      resolutiondate: '2026-02-10T09:00:00.000+0000',
+      worklog: { total: 1, worklogs: [{ id: `sw${n}`, started: '2026-02-05T09:00:00.000+0000', timeSpentSeconds: 40 * 3600, author: { accountId: 'acc-2' } }] },
+    },
+  }));
+  async function synced() {
+    const base = site();
+    const env = await makeEnv({ ...base, issues: [...base.issues, ...searchStories] });
+    withPermissions(env);
+    await data(env, 'saveSettings', { patch: { projectKeys: ['TIDE'] }, expectedVersion: 1 });
+    const job = await data(env, 'startSync', { dataset: 'site' }); // already running: the same job comes back
+    await env.pump();
+    return { env, job };
+  }
+
+  it('serves the map, an area with receipts, a custom period, jobs and the overview', async () => {
+    const { env, job } = await synced();
+    expect((await data(env, 'getJob', { jobId: job.jobId })).state).toBe('done');
+    const overview = await data(env, 'getOverview');
+    expect(overview.datasets.site).toMatchObject({ configured: true, lastSyncAt: '2026-03-06T17:30:00.000Z' });
+    const map = await data(env, 'getMap', { dataset: 'site', period: 'last-90d' });
+    expect(map.areas.some((a: { area: { id: string } }) => a.area.id === 'payments')).toBe(true);
+    const area = await data(env, 'getArea', { dataset: 'site', period: 'last-90d', areaId: 'payments' });
+    expect(area.leak.receipts.every((r: { issueKey: string }) => /^TIDE-\d+$/.test(r.issueKey))).toBe(true);
+    const custom = await data(env, 'getMap', { dataset: 'site', period: 'custom:2026-02-01_2026-02-28' });
+    expect(custom.period.key).toBe('custom:2026-02-01_2026-02-28');
+    expect(await env.repo.getSnapshot('site', 'custom:2026-02-01_2026-02-28', (await import('../src/storage/config')).settingsHash((await import('../src/storage/config')).settingsFor('site', overview.settings)))).toBeDefined();
+    const ctxView = await data(env, 'getIssueContext', { issueKey: 'TIDE-2' });
+    expect(ctxView.dataset).toBe('site');
+    expect(ctxView.area.area.id).toBe('payments');
+    expect(ctxView.area.leak.receipts).toEqual([]);
+  });
+
+  it('refuses a viewer who cannot browse a project of the map', async () => {
+    const { env } = await synced();
+    withPermissions(env, ['TIDE']);
+    env.kv.dump();
+    const r = await call(env, 'getMap', { dataset: 'site', period: 'last-90d' });
+    expect(r).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(r.ok === false && r.error.message).toMatch(/projects you cannot open \(TIDE\)/);
+  });
+
+  it('starts an incremental sync for a stale map and shows the snapshot meanwhile', async () => {
+    const { env } = await synced();
+    env.clock.now = '2026-03-07T12:00:00.000Z';
+    const map = await data(env, 'getMap', { dataset: 'site', period: 'last-90d' });
+    expect(map.stale).toBe(true);
+    expect(map.job?.state).toBe('queued');
+    expect(env.queue).toHaveLength(1);
+  });
+
+  it('builds a case: a draft row, a job, one queue event, no duplicate on a double click', async () => {
+    const { env } = await synced();
+    const plan = await data(env, 'previewCase', { dataset: 'site', period: 'last-90d', areaId: 'payments' });
+    expect(plan.paybackWeeks).not.toBeNull();
+    const a = await data(env, 'buildCase', { plan, epicProjectKey: 'TIDE', spaceId: '9' });
+    const b = await data(env, 'buildCase', { plan, epicProjectKey: 'TIDE', spaceId: '9' });
+    expect(b.caseId).toBe(a.caseId);
+    expect(env.caseEvents).toHaveLength(1);
+    expect(env.caseEvents[0]).toMatchObject({ caseId: a.caseId, accountId: 'acc-1', epicProjectKey: 'TIDE', spaceId: '9', dataset: 'site' });
+    const row = await data(env, 'getCase', { caseId: a.caseId });
+    expect(row).toMatchObject({ state: 'draft', areaId: 'payments', createdBy: 'acc-1', verdict: { state: 'waiting' } });
+    const done = await data(env, 'markReworkDone', { caseId: a.caseId, doneAt: '2026-03-01T00:00:00.000Z' });
+    expect(done.version).toBe(2);
+    expect(done.reworkDoneAt).toBe('2026-03-01T00:00:00.000Z');
+    expect((await data(env, 'listCases', { dataset: 'site' }))).toHaveLength(1);
+  });
+});

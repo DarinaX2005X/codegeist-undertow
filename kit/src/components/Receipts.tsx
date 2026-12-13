@@ -3,6 +3,7 @@ import type { Area } from '../data/derive';
 import { KIND_LABEL, fmtHours } from '../data/derive';
 import type { LossKind } from '../data/sample';
 import { IssueKey } from './Controls';
+import type { IssueKeyLink } from './Controls';
 import { KIND_ICON } from './Icons';
 
 /*
@@ -25,7 +26,9 @@ function BasisMark({ basis }: { basis: 'logged' | 'estimated' }) {
   );
 }
 
-export function Receipts({ area, kinds = ['bug', 'incident', 'reopened'], limit, highlight }: { area: Area; kinds?: LossKind[]; limit?: number; highlight?: string[] }) {
+export function Receipts({
+  area, kinds = ['bug', 'incident', 'reopened'], limit, highlight, keyLink,
+}: { area: Area; kinds?: LossKind[]; limit?: number; highlight?: string[]; keyLink?: (key: string) => IssueKeyLink }) {
   const [open, setOpen] = useState<string | null>(null);
   const groups = kinds
     .map((k) => ({ kind: k, issues: area.issues.filter((i) => i.kind === k), hours: area.byKind[k] }))
@@ -52,7 +55,7 @@ export function Receipts({ area, kinds = ['bug', 'incident', 'reopened'], limit,
             <ol className="ut-receipts__rows">
               {rows.map((iss) => (
                 <li key={iss.key} className="ut-receipt" data-hl={hl.has(iss.key) || undefined}>
-                  <IssueKey k={iss.key} />
+                  <IssueKey k={iss.key} {...keyLink?.(iss.key)} />
                   <span className="ut-receipt__summary">
                     <span className="ut-receipt__title">{iss.summary}</span>
                     <span className="ut-receipt__meta">

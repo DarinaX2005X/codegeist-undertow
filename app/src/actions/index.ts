@@ -1,46 +1,55 @@
 // Actions shared by the Rovo agent and rovo:mcp (contract.ts > ActionApi). One exported handler per action key;
-// the manifest points function `act-<key>` at `index.<key>` (function keys max 23 chars). Identity comes only from payload.context.accountId.
-import type { ActionData, ActionInput, ActionKey, ActionResult } from '../api/contract';
+// the manifest points function `act-<key>` at `index.<key>` (function keys max 23 chars). Identity comes only from
+// payload.context.accountId. The logic is in handlers.ts, the Forge bindings in ports.ts (loaded on the first call).
+import type { ActionKey, ActionResult } from '../api/contract';
+import { makeHandlers } from './handlers';
+import type { ActionHandler, Handlers } from './types';
 
-export interface ActionContext {
-  accountId?: string;
-  cloudId?: string;
-  moduleKey?: string;
-  jira?: { issueKey?: string; projectKey?: string };
+export type { ActionContext, ActionHandler, ActionPayload, Handlers } from './types';
+
+let handlers: Promise<Handlers> | undefined;
+
+async function production(): Promise<Handlers> {
+  handlers ??= import('./ports')
+    .then((m) => makeHandlers(m.forgeDeps()))
+    .catch((e) => {
+      handlers = undefined; // a failed start is tried again on the next call, not remembered
+      throw e;
+    });
+  return handlers;
 }
 
-export type ActionPayload<K extends ActionKey> = Partial<ActionInput<K>> & { context?: ActionContext };
-export type ActionHandler<K extends ActionKey> = (payload: ActionPayload<K>) => Promise<ActionResult<ActionData<K>>>;
-
-const stub =
+const lazy =
   <K extends ActionKey>(key: K): ActionHandler<K> =>
-  async () => ({
-    ok: false,
-    dataset: 'sample',
-    summary: `Undertow's ${key} is not built yet.`,
-    openInUndertow: '',
-    error: { code: 'NOT_CONFIGURED', message: `${key} is not built yet.` },
-  });
+  async (payload) => (await production())[key](payload as never) as never;
 
-export const actionHandlers: { [K in ActionKey]: ActionHandler<K> } = {
-  get_area_cost: stub('get_area_cost'),
-  list_hot_spots: stub('list_hot_spots'),
-  explain_area: stub('explain_area'),
-  find_similar_bugs: stub('find_similar_bugs'),
-  log_debt_note: stub('log_debt_note'),
-  build_case: stub('build_case'),
-  create_rework_epic: stub('create_rework_epic'),
-  check_payoff: stub('check_payoff'),
+export const actionHandlers: Handlers = {
+  get_area_cost: lazy('get_area_cost'),
+  list_hot_spots: lazy('list_hot_spots'),
+  explain_area: lazy('explain_area'),
+  find_similar_bugs: lazy('find_similar_bugs'),
+  log_debt_note: lazy('log_debt_note'),
+  build_case: lazy('build_case'),
+  create_rework_epic: lazy('create_rework_epic'),
+  check_payoff: lazy('check_payoff'),
 };
+
+const internal = (key: ActionKey): ActionResult<never> => ({
+  ok: false,
+  dataset: 'sample',
+  summary: 'Undertow could not answer this time. Nothing was changed. Try again in a moment.',
+  openInUndertow: '',
+  error: { code: 'INTERNAL', message: `${key} failed on Undertow's side.` },
+});
 
 const wrap =
   <K extends ActionKey>(key: K) =>
-  async (payload: ActionPayload<K>) => {
+  async (payload: Parameters<ActionHandler<K>>[0]) => {
     try {
-      return await actionHandlers[key](payload);
+      return await actionHandlers[key](payload ?? {});
     } catch (e) {
       console.error(`action ${key} failed`, e);
-      return { ok: false, dataset: 'sample', summary: 'Undertow could not answer this time.', openInUndertow: '', error: { code: 'INTERNAL', message: 'Internal error' } };
+      return internal(key);
     }
   };
 
