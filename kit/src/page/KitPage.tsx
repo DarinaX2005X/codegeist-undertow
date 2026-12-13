@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PERIODS } from '../data/sample';
-import { SAMPLE_AREAS } from '../data/derive';
+import { PRODUCT_FEATURE_MEDIAN_HOURS, SAMPLE_AREAS, round1 } from '../data/derive';
+import type { Area } from '../data/derive';
 import { AppIcon, Logo, Mark } from '../components/Mark';
 import { Button, ChoiceList, Field, IssueKey, Notice, PeriodPicker, Segmented, TextLink } from '../components/Controls';
 import { Figure } from '../components/Figure';
@@ -148,6 +149,25 @@ export function KitPage() {
   const ntf = SAMPLE_AREAS.find((a) => a.id === 'notifications')!;
   const journey = byJourney(SAMPLE_AREAS);
   const [sel, setSel] = useState('checkout');
+  /* the same areas with the feature-tax part of each leak, as the engine returns them */
+  const withParts: Area[] = journey.map((a) => {
+    const clear = a.features.length >= 5;
+    const feat = clear
+      ? a.features
+          .filter((f) => f.hours > PRODUCT_FEATURE_MEDIAN_HOURS)
+          .map((f) => ({ key: f.key, summary: f.summary, kind: 'feature' as const, hours: round1(f.hours - PRODUCT_FEATURE_MEDIAN_HOURS), basis: f.basis, status: 'Done' }))
+      : [];
+    const featH = round1(feat.reduce((t, f) => t + f.hours, 0));
+    return {
+      ...a,
+      issues: [...a.issues, ...feat],
+      lostHours: round1(a.lostHours + featH),
+      byKind: { ...a.byKind, feature: featH },
+      featureTax: clear ? a.featureTax : NaN,
+      featureTaxLabel: clear ? undefined : `${a.features.length} features, too few`,
+    };
+  });
+  const noPrevious: Area[] = withParts.map((a) => ({ ...a, previousLostHours: null }));
 
   return (
     <div className="ut-root kit">
@@ -204,6 +224,12 @@ export function KitPage() {
             <Frame title="Loading"><div className="kit-pad"><Sounding areas={journey} state="loading" stage="Reading status history, 412 of 980 issues" height={240} /></div></Frame>
             <Frame title="Empty"><div className="kit-pad"><Sounding areas={journey} state="empty" height={240} empty={<p className="ut-body">No bugs or incidents closed in the last 30 days</p>} /></div></Frame>
           </div>
+          <Frame title="A leak in two parts" note="feature tax hatched at the bottom of the trench; areas with too few features say so instead of a multiplier">
+            <div className="kit-pad"><Sounding areas={withParts} selectedId="payments" previousLabel="Q2" height={360} /><SoundingKey previousLabel="Q2" parts /></div>
+          </Frame>
+          <Frame title="No previous period" note="no tide marks, and the key leaves them out">
+            <div className="kit-pad"><Sounding areas={noPrevious} selectedId="payments" height={300} /><SoundingKey parts previous={false} /></div>
+          </Frame>
           <div className="kit-row">
             <Frame title="On its side, narrow containers" width={390}><div className="kit-pad"><Sounding areas={journey} selectedId="payments" orientation="down" /></div></Frame>
             <Frame title="Strip for small places" width={360}><div className="kit-pad"><Sounding areas={journey} selectedId="payments" mini height={56} /></div></Frame>
@@ -274,8 +300,8 @@ export function KitPage() {
 
         <Section id="figures" title="Figures and receipts">
           <div className="kit-grid kit-grid--3">
-            <Figure size="xl" value={pay.lostHours} caption="lost to bugs, incidents and reopened work" compare={{ value: pay.previousLostHours, label: 'Q2' }} loggedShare={pay.loggedShare} onOpen={() => {}} openLabel="Open the issues" />
-            <Figure size="l" value={ntf.lostHours} caption="lost in Notifications" compare={{ value: ntf.previousLostHours, label: 'Q2' }} loggedShare={ntf.loggedShare} />
+            <Figure size="xl" value={pay.lostHours} caption="lost to bugs, incidents and reopened work" compare={{ value: pay.previousLostHours ?? 0, label: 'Q2' }} loggedShare={pay.loggedShare} onOpen={() => {}} openLabel="Open the issues" />
+            <Figure size="l" value={ntf.lostHours} caption="lost in Notifications" compare={{ value: ntf.previousLostHours ?? 0, label: 'Q2' }} loggedShare={ntf.loggedShare} />
             <Figure size="m" value={47} caption="lost in Auth" compare={{ value: 46, label: 'Q2' }} loggedShare={1} />
           </div>
           <div className="kit-row">

@@ -94,6 +94,11 @@ export interface SeedProperty {
   createdAt?: string;
   doneAt?: string | null;
   reopenedAt?: string[];
+  /**
+   * Optional: when a seeded issue has no worklogs, the stretches it was "in progress" (Jira cannot backdate its own
+   * transitions), so the estimate rule reads the same history the bundled sample has. `to: null` = still in progress.
+   */
+  intervals?: { from: string; to: string | null; assigneeId?: string }[];
 }
 
 export const SEED_PROPERTY = 'undertow.seed';

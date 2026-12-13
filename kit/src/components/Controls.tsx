@@ -52,9 +52,32 @@ export function TextLink({ href, children, external, onClick }: { href?: string;
 }
 
 /* ---------------- Issue key: a link to the record in Jira ---------------- */
-export function IssueKey({ k, href }: { k: string; href?: string }) {
+export interface IssueKeyLink {
+  href?: string;
+  /** opens the issue itself (e.g. the Forge router); the click does not follow href */
+  onOpen?: () => void;
+  /** the issue is not in Jira (the bundled sample): the key is plain text */
+  plain?: boolean;
+  /** why a plain key does not open, shown on hover */
+  note?: string;
+}
+
+export function IssueKey({ k, href, onOpen, plain, note }: { k: string } & IssueKeyLink) {
+  if (plain) {
+    return (
+      <span className="ut-key" data-plain title={note}>
+        {k}
+      </span>
+    );
+  }
   return (
-    <a className="ut-key" href={href || `#${k}`} onClick={(e) => !href && e.preventDefault()}>
+    <a
+      className="ut-key"
+      href={href || `#${k}`}
+      onClick={(e) => {
+        if (onOpen) { e.preventDefault(); onOpen(); } else if (!href) e.preventDefault();
+      }}
+    >
       {k}
     </a>
   );

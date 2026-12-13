@@ -41,6 +41,25 @@ function niceStep(max: number, n = 4) {
   return NICE.find((s) => s >= raw) || Math.ceil(raw / 1000) * 1000;
 }
 
+/* hours of the feature-tax part of a leak */
+export function featureHours(a: Area) {
+  return Math.round(a.issues.reduce((t, i) => t + (i.kind === 'feature' ? i.hours : 0), 0) * 10) / 10;
+}
+
+/* strata are laid bugs, incidents and reopened work first, the slower features at the bottom */
+function troughOrder(issues: Area['issues']) {
+  return [...issues.filter((i) => i.kind !== 'feature'), ...issues.filter((i) => i.kind === 'feature')];
+}
+
+/* chart hatching for the feature-tax part: paper lines across the water at 45 degrees */
+function HatchPattern({ id }: { id: string }) {
+  return (
+    <pattern id={id} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <path d="M0 0V7" className="ut-sounding__hatch" />
+    </pattern>
+  );
+}
+
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [w, setW] = useState(0);
@@ -112,7 +131,7 @@ export function Sounding({
     const across = down ? width : height ?? (mini ? 64 : 400); // surface + depth
     const groundMin = mini ? 8 : down ? 64 : 44; // ground kept under the deepest floor for the figure
     const depthRoom = Math.max(40, across - land - groundMin);
-    const maxH = Math.max(1, ...areas.map((a) => Math.max(a.lostHours, a.previousLostHours)));
+    const maxH = Math.max(1, ...areas.map((a) => Math.max(a.lostHours, a.previousLostHours ?? 0)));
     const step = niceStep(maxH, mini ? 4 : down ? 3 : 5);
     const scaleMax = Math.ceil((maxH * 1.04) / step) * step;
     const dpx = (h: number) => (h / scaleMax) * depthRoom;
@@ -175,6 +194,7 @@ export function Sounding({
             <clipPath id={`water-${mini ? 'm' : 'f'}${down ? 'd' : 'a'}`}>
               <path d={down ? `M${geo.land} 0 H${svgW} V${svgH} H${geo.land} Z` : `M0 ${geo.land} H${svgW} V${svgH} H0 Z`} />
             </clipPath>
+            <HatchPattern id="ut-feature-hatch" />
           </defs>
           {/* water, in depth bands like a bathymetric tint */}
           <g clipPath={`url(#water-${mini ? 'm' : 'f'}${down ? 'd' : 'a'})`}>
@@ -187,6 +207,27 @@ export function Sounding({
             ))}
           </g>
 
+          {/* the feature-tax part of a leak: hours finished features took beyond the product median,
+              laid at the bottom of the trench and hatched, under the bugs, incidents and reopened work */}
+          {ready &&
+            !mini &&
+            areas.map((a, i) => {
+              const feat = featureHours(a);
+              if (feat <= 0) return null;
+              const scale = (sunk[i] || 0) / Math.max(0.001, a.lostHours);
+              const top = geo.dpx((a.lostHours - feat) * scale);
+              const bottom = floors[i] + 2;
+              const u0 = i * geo.col + geo.gap;
+              const u1 = (i + 1) * geo.col - geo.gap;
+              const on = a.id === selectedId || a.id === hover;
+              return (
+                <g key={a.id} className="ut-sounding__part" data-on={on || undefined}>
+                  <path d={`M${P(u0, top)} L${P(u1, top)} L${P(u1, bottom)} L${P(u0, bottom)} Z`} fill="url(#ut-feature-hatch)" />
+                  {top > geo.ridge + 1 && <path d={`M${P(u0 + geo.slope, top)} L${P(u1 - geo.slope, top)}`} className="ut-sounding__partline" />}
+                </g>
+              );
+            })}
+
           {/* strata: one per issue, the depth is the sum of them */}
           {ready &&
             !mini &&
@@ -198,7 +239,7 @@ export function Sounding({
               const on = a.id === selectedId || a.id === hover;
               return (
                 <g key={a.id} className="ut-sounding__strata" data-on={on || undefined}>
-                  {a.issues.slice(0, -1).map((iss) => {
+                  {troughOrder(a.issues).slice(0, -1).map((iss) => {
                     cum += iss.hours;
                     const v = geo.dpx(cum * scale);
                     return <path key={iss.key} d={`M${P(u0, v)} L${P(u1, v)}`} data-basis={iss.basis} />;
@@ -215,6 +256,7 @@ export function Sounding({
           {ready &&
             !mini &&
             areas.map((a, i) => {
+              if (a.previousLostHours == null) return null;
               const v = geo.dpx(a.previousLostHours);
               const u0 = i * geo.col + geo.gap + geo.slope;
               const u1 = (i + 1) * geo.col - geo.gap - geo.slope;
@@ -286,6 +328,14 @@ export function Sounding({
               ? { top: i * geo.col, height: geo.col, left: 0, width: svgW - geo.scaleGutter }
               : { left: i * geo.col, width: geo.col, top: 0, height: svgH };
             const tax = a.featureTax;
+            const taxLabel = a.featureTaxLabel ?? `features ${fmtTax(tax)}`;
+            const feat = featureHours(a);
+            const aria = [
+              `${a.name}: ${fmtHours(a.lostHours)} hours lost`,
+              feat > 0 ? `${fmtHours(Math.round((a.lostHours - feat) * 10) / 10)} to bugs, incidents and reopened work, ${fmtHours(feat)} to slower features` : '',
+              a.previousLostHours != null ? `${previousLabel} ${fmtHours(a.previousLostHours)} hours` : '',
+              a.featureTaxLabel ?? `features take ${fmtTax(tax)} the product median`,
+            ].filter(Boolean).join(', ');
             return (
               <button
                 key={a.id}
@@ -297,12 +347,12 @@ export function Sounding({
                 onFocus={() => setHover(a.id)}
                 onBlur={() => setHover(null)}
                 onClick={() => onSelect?.(a.id)}
-                aria-label={`${a.name}: ${fmtHours(a.lostHours)} hours lost, ${previousLabel} ${fmtHours(a.previousLostHours)} hours, features take ${fmtTax(tax)} the product median`}
+                aria-label={aria}
               >
                 <span className="ut-sounding__name" style={down ? { width: geo.land - 14 } : { height: geo.land }}>
                   <span className="ut-sounding__area">{a.name}</span>
-                  <span className="ut-sounding__tax" data-high={tax >= 1.5 || undefined}>
-                    features {fmtTax(tax)}
+                  <span className="ut-sounding__tax" data-high={(Number.isFinite(tax) && tax >= 1.5) || undefined}>
+                    {taxLabel}
                   </span>
                 </span>
               </button>
@@ -326,7 +376,7 @@ export function Sounding({
 }
 
 /* The key: what the marks in the section mean. Shown once under the section. */
-export function SoundingKey({ previousLabel = 'last period' }: { previousLabel?: string }) {
+export function SoundingKey({ previousLabel = 'last period', parts = false, previous = true }: { previousLabel?: string; parts?: boolean; previous?: boolean }) {
   return (
     <dl className="ut-key-legend">
       <div>
@@ -337,10 +387,24 @@ export function SoundingKey({ previousLabel = 'last period' }: { previousLabel?:
         <dt><svg width="28" height="10" aria-hidden><path d="M2 5H26" className="ut-legend__dashed" /></svg></dt>
         <dd>an issue, hours estimated from time in status</dd>
       </div>
-      <div>
-        <dt><svg width="28" height="10" aria-hidden><path d="M2 5H26" className="ut-legend__tide" /></svg></dt>
-        <dd>depth in {previousLabel}</dd>
-      </div>
+      {parts && (
+        <div>
+          <dt>
+            <svg width="28" height="12" aria-hidden>
+              <defs><HatchPattern id="ut-feature-hatch-key" /></defs>
+              <rect x="1" y="1" width="26" height="10" fill="var(--sea-4)" />
+              <rect x="1" y="1" width="26" height="10" fill="url(#ut-feature-hatch-key)" />
+            </svg>
+          </dt>
+          <dd>hours features took beyond the product median</dd>
+        </div>
+      )}
+      {previous && (
+        <div>
+          <dt><svg width="28" height="10" aria-hidden><path d="M2 5H26" className="ut-legend__tide" /></svg></dt>
+          <dd>depth in {previousLabel}</dd>
+        </div>
+      )}
       <div>
         <dt><span className="ut-fig-s">features 2.0×</span></dt>
         <dd>an ordinary feature here takes twice the product median</dd>

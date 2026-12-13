@@ -91,7 +91,7 @@ export function MapScreen({ initialSelected = 'payments', forceOrientation }: { 
               size="xl"
               value={area.lostHours}
               caption="lost to bugs, incidents and reopened work"
-              compare={{ value: area.previousLostHours, label: 'Q2' }}
+              compare={area.previousLostHours != null ? { value: area.previousLostHours, label: 'Q2' } : undefined}
               loggedShare={area.loggedShare}
               onOpen={() => {}}
               openLabel={`Open the ${area.issues.length} issues behind ${area.lostHours} hours`}
@@ -148,7 +148,7 @@ export function AreaScreen({ areaId = 'payments' }: { areaId?: string }) {
             size="xl"
             value={area.lostHours}
             caption={`lost to bugs, incidents and reopened work, ${period.range}`}
-            compare={{ value: area.previousLostHours, label: 'Q2' }}
+            compare={area.previousLostHours != null ? { value: area.previousLostHours, label: 'Q2' } : undefined}
             loggedShare={area.loggedShare}
           />
           <div className="ut-area__mini">

@@ -68,23 +68,31 @@ function errorMessages(data: unknown): string {
   return parts.join('; ').slice(0, 300);
 }
 
+type RequestFn = (
+  route: ReturnType<typeof assumeTrustedRoute>,
+  init?: { method?: string; body?: string; headers?: Record<string, string> },
+) => Promise<{
+  status: number;
+  ok: boolean;
+  headers: { get: (name: string) => string | null };
+  text: () => Promise<string>;
+}>;
+
 interface FetchLike {
-  requestJira: (route: ReturnType<typeof assumeTrustedRoute>, init?: { method?: string; body?: string; headers?: Record<string, string> }) => Promise<{
-    status: number;
-    ok: boolean;
-    headers: { get: (name: string) => string | null };
-    text: () => Promise<string>;
-  }>;
+  requestJira: RequestFn;
+  requestConfluence: RequestFn;
 }
 
-function bind(who: FetchLike): JiraClient {
+function bind(who: FetchLike, product: 'jira' | 'confluence' = 'jira'): JiraClient {
   return {
     async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<JiraResult<T>> {
-      const res = await who.requestJira(assumeTrustedRoute(path), {
+      const init = {
         method,
         headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
+      };
+      const target = assumeTrustedRoute(path);
+      const res = await (product === 'jira' ? who.requestJira(target, init) : who.requestConfluence(target, init));
       if (res.status === 429 || res.status === 503) throw new JiraRateLimited(parseRetryAfter(res.headers.get('retry-after')), res.status);
       const text = await res.text();
       let data: unknown = undefined;
@@ -108,4 +116,9 @@ export function jiraAsAccount(accountId: string): JiraClient {
 /** Reads as the person who invoked the resolver. */
 export function jiraAsViewer(): JiraClient {
   return bind(asUser() as unknown as FetchLike);
+}
+
+/** Confluence through the same interface: paths start with /wiki. A 403/404 means Confluence is not connected or not allowed. */
+export function confluenceAsViewer(): JiraClient {
+  return bind(asUser() as unknown as FetchLike, 'confluence');
 }
