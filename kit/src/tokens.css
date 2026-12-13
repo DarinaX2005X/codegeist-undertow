@@ -1,0 +1,264 @@
+/*
+  Undertow tokens. The world is a hydrographic survey: a sounding of the product.
+  Raw values live in this file only; components use the semantic names.
+  Theme: light by default; dark when <html data-color-mode="dark"> (set by Forge
+  view.theme.enable() from the Atlassian theme) or data-theme="dark" (kit page).
+*/
+
+@font-face {
+  font-family: 'Archivo Undertow';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('./fonts/archivo-latin-standard-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Archivo Undertow';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('./fonts/archivo-latin-ext-standard-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Archivo Undertow';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('./fonts/archivo-latin-standard-italic.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Archivo Undertow';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('./fonts/archivo-latin-ext-standard-italic.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  /* ---------- raw: chart paper and sea ---------- */
+  --raw-paper-50: #fbfaf6;
+  --raw-paper-100: #f4f2ec;
+  --raw-paper-200: #eae7df;
+  --raw-paper-300: #d3cec3;
+  --raw-paper-400: #b5afa2;
+  --raw-ink-900: #10252a;
+  --raw-ink-700: #44575b;
+  --raw-ink-600: #5c6c70;
+  --raw-sea-0: #e3efeb;
+  --raw-sea-1: #cfe5e0;
+  --raw-sea-2: #a6d0ca;
+  --raw-sea-3: #6eaeab;
+  --raw-sea-4: #3c8589;
+  --raw-sea-5: #1c5f66;
+  --raw-sea-6: #0d3f47;
+  --raw-land: #e6d9b8;
+  --raw-land-edge: #cdbd94;
+  --raw-flare: #ee6a3a;
+  --raw-flare-deep: #c94a1f;
+  --raw-red: #b3263a;
+  --raw-green: #2c7a4e;
+
+  --raw-night-paper-50: #142328;
+  --raw-night-paper-100: #0d191c;
+  --raw-night-paper-200: #091215;
+  --raw-night-rule: #26363a;
+  --raw-night-rule-strong: #3a4c50;
+  --raw-night-ink-100: #e8eeeb;
+  --raw-night-ink-300: #aebbb9;
+  --raw-night-ink-400: #869593;
+  --raw-night-sea-0: #11262a;
+  --raw-night-sea-1: #143136;
+  --raw-night-sea-2: #1a4448;
+  --raw-night-sea-3: #215c5f;
+  --raw-night-sea-4: #2b7b7b;
+  --raw-night-sea-5: #3a9c98;
+  --raw-night-sea-6: #58bdb5;
+  --raw-night-land: #2e2b22;
+  --raw-night-land-edge: #4a4433;
+  --raw-night-flare: #ff7444;
+  --raw-night-red: #ff6b7d;
+  --raw-night-green: #5cc08a;
+
+  /* ---------- semantic: light ---------- */
+  --field: var(--raw-paper-100);          /* the chart sheet: page canvas */
+  --sheet: var(--raw-paper-50);           /* a sheet laid on the chart: panels, dialogs, menus */
+  --inset: var(--raw-paper-200);          /* grouped plates, pressed, track of a switch */
+  --rule: var(--raw-paper-300);           /* hairlines that structure, never on every row */
+  --rule-strong: var(--raw-paper-400);    /* edges of controls */
+  --text: var(--raw-ink-900);
+  --text-2: var(--raw-ink-700);
+  --text-3: var(--raw-ink-600);           /* hints and quiet notes; never on --inset */
+  --surface-line: var(--raw-ink-900);     /* the waterline */
+
+  --sea-0: var(--raw-sea-0);
+  --sea-1: var(--raw-sea-1);
+  --sea-2: var(--raw-sea-2);
+  --sea-3: var(--raw-sea-3);
+  --sea-4: var(--raw-sea-4);
+  --sea-5: var(--raw-sea-5);
+  --sea-6: var(--raw-sea-6);
+  --land: var(--raw-land);                /* the seabed: what is not lost */
+  --land-edge: var(--raw-land-edge);
+
+  --flare: var(--raw-flare);              /* the one accent: the leak you are acting on */
+  --flare-press: var(--raw-flare-deep);
+  --on-flare: var(--raw-ink-900);
+  --worse: var(--raw-red);                /* more hours lost; errors */
+  --better: var(--raw-green);             /* fewer hours lost; paid off */
+  --focus: var(--raw-ink-900);
+
+  --shadow-sheet: 0 1px 0 rgb(16 37 42 / 0.06), 0 1px 2px rgb(16 37 42 / 0.08), 0 8px 24px -12px rgb(16 37 42 / 0.18);
+  --shadow-float: 0 1px 2px rgb(16 37 42 / 0.10), 0 18px 40px -16px rgb(16 37 42 / 0.32);
+  --shadow-contact: 0 1px 1px rgb(16 37 42 / 0.12);
+
+  /* ---------- type ---------- */
+  --font: 'Archivo Undertow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --wdth-body: 100%;
+  --wdth-display: 112%;   /* the name and the statement: a little wide, like chart titles */
+
+  /* role: size / line-height / weight */
+  --t-display: 600 44px/1.08 var(--font);
+  --t-title: 600 26px/1.2 var(--font);
+  --t-heading: 600 18px/1.3 var(--font);
+  --t-lead: 400 17px/1.5 var(--font);    /* the plain sentence under a display statement */
+  --t-body: 400 15px/1.5 var(--font);
+  --t-label: 600 13px/1.35 var(--font);
+  --t-small: 400 13px/1.4 var(--font);
+  /* soundings: every number of data is a sounding, italic like on a chart */
+  --t-figure-xl: italic 600 64px/1 var(--font);
+  --t-figure-l: italic 600 32px/1.05 var(--font);
+  --t-figure-m: italic 600 18px/1.2 var(--font);
+  --t-figure-s: italic 500 13px/1.3 var(--font);
+
+  /* ---------- geometry ---------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+
+  --r-1: 3px;   /* controls, chips, rows */
+  --r-2: 6px;   /* sheets and dialogs; nested = r-2 minus padding, clamps to r-1 */
+
+  --h-control: 36px;
+  --h-row: 44px;
+  --content-max: 1180px;
+  --reading-max: 68ch;
+
+  /* ---------- motion: things sink, settle and surface ---------- */
+  --ease-settle: cubic-bezier(0.22, 1.12, 0.36, 1);   /* heavy: sinks, overshoots a hair, settles */
+  --ease-slide: cubic-bezier(0.2, 0.7, 0.2, 1);       /* a sheet sliding over the chart */
+  --ease-out: cubic-bezier(0.3, 0, 0.2, 1);
+  --d-press: 100ms;
+  --d-hover: 160ms;
+  --d-pop: 220ms;
+  --d-sheet: 320ms;
+  --d-sink: 720ms;
+
+  color-scheme: light;
+}
+
+:root[data-color-mode='dark'],
+:root[data-theme='dark'],
+[data-theme='dark'] {
+  --field: var(--raw-night-paper-100);
+  --sheet: var(--raw-night-paper-50);
+  --inset: var(--raw-night-paper-200);
+  --rule: var(--raw-night-rule);
+  --rule-strong: var(--raw-night-rule-strong);
+  --text: var(--raw-night-ink-100);
+  --text-2: var(--raw-night-ink-300);
+  --text-3: var(--raw-night-ink-400);
+  --surface-line: var(--raw-night-ink-300);
+
+  --sea-0: var(--raw-night-sea-0);
+  --sea-1: var(--raw-night-sea-1);
+  --sea-2: var(--raw-night-sea-2);
+  --sea-3: var(--raw-night-sea-3);
+  --sea-4: var(--raw-night-sea-4);
+  --sea-5: var(--raw-night-sea-5);
+  --sea-6: var(--raw-night-sea-6);
+  --land: var(--raw-night-land);
+  --land-edge: var(--raw-night-land-edge);
+
+  --flare: var(--raw-night-flare);
+  --flare-press: #e85f30;
+  --on-flare: var(--raw-night-paper-100);
+  --worse: var(--raw-night-red);
+  --better: var(--raw-night-green);
+  --focus: var(--raw-night-ink-100);
+
+  --shadow-sheet: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px -14px rgb(0 0 0 / 0.7);
+  --shadow-float: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 20px 44px -16px rgb(0 0 0 / 0.8);
+  --shadow-contact: 0 1px 1px rgb(0 0 0 / 0.5);
+
+  color-scheme: dark;
+}
+
+/* ---------- base ---------- */
+.ut-root,
+.ut-root * {
+  box-sizing: border-box;
+}
+.ut-root {
+  font: var(--t-body);
+  font-stretch: var(--wdth-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--field);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color var(--d-sheet) var(--ease-out), color var(--d-sheet) var(--ease-out);
+}
+.ut-root :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-1);
+}
+
+/* text roles as classes, for builders who need them outside components */
+.ut-display { font: var(--t-display); font-stretch: var(--wdth-display); letter-spacing: -0.012em; margin: 0; }
+.ut-title { font: var(--t-title); font-stretch: var(--wdth-display); letter-spacing: -0.006em; margin: 0; }
+.ut-heading { font: var(--t-heading); margin: 0; }
+.ut-body { font: var(--t-body); margin: 0; }
+.ut-label { font: var(--t-label); margin: 0; }
+.ut-small { font: var(--t-small); color: var(--text-2); margin: 0; }
+.ut-quiet { color: var(--text-2); }
+.ut-fig-xl { font: var(--t-figure-xl); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ut-fig-l { font: var(--t-figure-l); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ut-fig-m { font: var(--t-figure-m); font-variant-numeric: tabular-nums; }
+.ut-fig-s { font: var(--t-figure-s); font-variant-numeric: tabular-nums; }
+
+.ut-visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* narrow frames: the same roles one step smaller, so the statement still reads as one shape */
+@media (max-width: 600px) {
+  :root {
+    --t-display: 600 30px/1.14 var(--font);
+    --t-title: 600 22px/1.22 var(--font);
+    --t-figure-xl: italic 600 52px/1 var(--font);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-sink: 0ms;
+    --d-sheet: 0ms;
+    --d-pop: 0ms;
+  }
+}

@@ -1,0 +1,84 @@
+/* Composition of the kit's example screens. Builders copy the composition, not these class names. */
+
+.ut-screen { padding: var(--s-5) var(--s-6) var(--s-7); min-height: 100%; container-type: inline-size; }
+.ut-screen--flat { padding: var(--s-5); }
+
+.ut-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; margin-bottom: var(--s-7); }
+.ut-bar__tools { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+
+/* ---------- the map ---------- */
+.ut-map__lead { max-width: 21em; font-size: 44px; }
+.ut-map__statement { text-wrap: balance; }
+.ut-map__sub { margin: var(--s-4) 0 0; font: var(--t-lead); color: var(--text-2); max-width: 56ch; }
+.ut-map__sample { display: flex; align-items: flex-start; gap: var(--s-2); margin: var(--s-3) 0 0; font: var(--t-small); color: var(--text-2); }
+.ut-map__sea { margin: var(--s-6) calc(-1 * var(--s-6)) 0; }
+.ut-map__below { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--s-6); align-items: start; margin-top: -36px; }
+.ut-map__area { padding: var(--s-5); display: flex; flex-direction: column; gap: var(--s-5); }
+.ut-map__areahead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.ut-map__areahead .ut-small { margin: 0; }
+.ut-map__areafigs { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--s-6); align-items: start; }
+.ut-map__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.ut-map__top { padding-top: 60px; display: flex; flex-direction: column; gap: var(--s-4); }
+.ut-map__toph { margin: 0; color: var(--text-2); }
+.ut-map__toplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ut-map__toplist li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; padding: var(--s-2) 0; }
+.ut-map__topsum { font: var(--t-small); color: var(--text); }
+
+@container (max-width: 820px) {
+  .ut-map__below { grid-template-columns: 1fr; margin-top: -20px; }
+  .ut-map__top { padding-top: 0; }
+}
+@container (max-width: 600px) {
+  .ut-screen { padding: var(--s-4) var(--s-4) var(--s-6); }
+  .ut-bar { margin-bottom: var(--s-5); }
+  .ut-map__lead { font-size: 30px; }
+  .ut-map__sub { font: var(--t-body); }
+  .ut-map__sea { margin: var(--s-5) calc(-1 * var(--s-4)) 0; }
+  .ut-map__below { margin-top: var(--s-4); }
+  .ut-map__areafigs { grid-template-columns: 1fr; gap: var(--s-4); }
+  .ut-map__actions .ut-btn { width: 100%; }
+}
+
+/* ---------- one area ---------- */
+.ut-crumbs { display: flex; gap: var(--s-2); align-items: center; font: var(--t-small); color: var(--text-2); margin: calc(-1 * var(--s-5)) 0 var(--s-5); }
+.ut-area__grid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: var(--s-7); align-items: start; }
+.ut-area__side { position: sticky; top: var(--s-5); display: flex; flex-direction: column; gap: var(--s-5); }
+.ut-area__mini { display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-area__mini .ut-small { margin: 0; }
+.ut-area__cta { display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-area__cta .ut-small { margin: 0; }
+.ut-area__section { margin-bottom: var(--s-7); }
+.ut-area__section > h2 { margin-bottom: var(--s-4); }
+@container (max-width: 820px) {
+  .ut-area__grid { grid-template-columns: 1fr; gap: var(--s-6); }
+  .ut-area__side { position: static; }
+}
+
+/* ---------- the case ---------- */
+.ut-case-screen__grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: var(--s-6); align-items: center; }
+.ut-case-screen__side { display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start; }
+.ut-case-screen__side .ut-small { margin: 0; }
+@container (max-width: 820px) {
+  .ut-case-screen__grid { grid-template-columns: 1fr; }
+  .ut-case-screen__side { order: -1; }
+}
+
+/* ---------- the check after ---------- */
+.ut-check-screen__grid { display: flex; flex-direction: column; gap: var(--s-6); }
+.ut-check-screen__verdict { max-width: 16em; text-wrap: balance; }
+.ut-check-screen__text { margin-top: var(--s-4); max-width: 60ch; font: var(--t-lead); color: var(--text-2); }
+.ut-check-screen__plot { padding: var(--s-5); display: flex; flex-direction: column; gap: var(--s-5); }
+.ut-check-screen__plot > .ut-small { margin: 0; max-width: 72ch; }
+.ut-check-screen__figs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-6); }
+
+/* ---------- the issue panel (Jira gives it about 340 px) ---------- */
+.ut-panel { width: 100%; max-width: 360px; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+.ut-panel__head { display: flex; align-items: center; gap: var(--s-2); color: var(--text-2); }
+.ut-panel__body { display: flex; flex-direction: column; gap: var(--s-3); align-items: stretch; }
+.ut-panel__body > * { margin: 0; }
+.ut-panel__where { margin: 0; }
+.ut-panel__h { margin: var(--s-2) 0 0; color: var(--text-2); }
+.ut-panel__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-panel__list li { display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) 0; }
+.ut-panel__row1 { display: flex; justify-content: space-between; align-items: baseline; }
+.ut-panel__sum { font: var(--t-small); color: var(--text); }
