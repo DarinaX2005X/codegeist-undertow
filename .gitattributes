@@ -1,0 +1,23 @@
+# vibemachina: media is binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.avif binary
+*.ico binary
+*.mp4 binary
+*.mov binary
+*.webm binary
+*.mkv binary
+*.wav binary
+*.mp3 binary
+*.flac binary
+*.ogg binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.pptx binary
+*.zip binary
