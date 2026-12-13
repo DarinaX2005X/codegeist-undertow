@@ -1,0 +1,227 @@
+# Undertow: where engineering time leaks to technical debt, in hours traced to Jira issues.
+# Jira required, Confluence optional (one installation). Module set validated offline (probes/manifest-draft, P9).
+# app.rovo (required for rovo:mcp from 5 Jan 2027) is rejected by the CLI 16.1.0 schema; add when accepted:
+#   rovo:
+#     tag: undertow
+#     description: Hours lost to technical debt per product area, traced to Jira issues; rework cases.
+#     keywords: [tech debt, rework, hours]
+modules:
+  jira:globalPage:
+    - key: undertow
+      title: Undertow
+      resource: main
+      resolver:
+        function: ui
+  jira:issueContext:
+    - key: undertow-issue
+      title: Undertow
+      label: Undertow
+      resource: issue
+      resolver:
+        function: ui
+      dynamicProperties:
+        function: issue-status
+  macro:
+    - key: undertow-case
+      title: Undertow case
+      description: Live status of a rework case built by Undertow
+      resource: macro
+      resolver:
+        function: ui
+  rovo:agent:
+    - key: undertow-agent
+      name: Undertow
+      description: Shows where engineering time leaks to technical debt, in hours traced to Jira issues, and builds the case for rework.
+      prompt: resource:agent-prompt;agent.txt
+      conversationStarters:
+        - Where did we lose the most time in the last 90 days?
+        - Why do features in our slowest area take so long?
+        - Build the rework case for the costliest area
+      actions:
+        - get_area_cost
+        - list_hot_spots
+        - explain_area
+        - find_similar_bugs
+        - log_debt_note
+        - build_case
+        - create_rework_epic
+        - check_payoff
+  action:
+    - key: get_area_cost
+      name: Get area cost
+      function: act-get-area-cost
+      actionVerb: GET
+      description: Hours lost in one product area in a period, split into bugs, incidents, reopened work and feature tax, with the Jira issues behind them.
+      inputs:
+        area: { title: Area, type: string, required: true, description: "Product area name or id, e.g. Payments" }
+        period: { title: Period, type: string, required: false, description: "last-30d, last-90d, last-180d or a quarter like 2026-Q3" }
+    - key: list_hot_spots
+      name: List hot spots
+      function: act-list-hot-spots
+      actionVerb: GET
+      description: Product areas ranked by hours lost to bugs, incidents, reopened work and feature tax.
+      inputs:
+        period: { title: Period, type: string, required: false, description: "last-30d, last-90d, last-180d or a quarter like 2026-Q3" }
+        limit: { title: Limit, type: integer, required: false, description: "How many areas, 1 to 20" }
+    - key: explain_area
+      name: Explain area
+      function: act-explain-area
+      actionVerb: GET
+      description: Why an area is costly, its clusters of recurring bugs, feature tax with its range, weekly trend and past rework cases.
+      inputs:
+        area: { title: Area, type: string, required: true, description: Product area name or id }
+        period: { title: Period, type: string, required: false, description: Period key }
+    - key: find_similar_bugs
+      name: Find similar past bugs
+      function: act-find-similar-bugs
+      actionVerb: GET
+      description: Past bugs and incidents similar to a Jira issue or a description of a change, in the same product area.
+      inputs:
+        issueKey: { title: Issue key, type: string, required: false, description: Jira issue key }
+        text: { title: Text, type: string, required: false, description: What the change or bug is about }
+    - key: log_debt_note
+      name: Log debt note
+      function: act-log-debt-note
+      actionVerb: CREATE
+      description: Record time a developer lost to technical debt, with a short note, against a product area or a Jira issue.
+      inputs:
+        hours: { title: Hours, type: number, required: true, description: "Hours lost, 0.25 to 40" }
+        note: { title: Note, type: string, required: true, description: What slowed the work down }
+        area: { title: Area, type: string, required: false, description: Product area }
+        issueKey: { title: Issue key, type: string, required: false, description: Related Jira issue }
+    - key: build_case
+      name: Build rework case
+      function: act-build-case
+      actionVerb: CREATE
+      description: Create the rework case for a product area, a Confluence page and a Jira epic with stories and payback in weeks.
+      inputs:
+        area: { title: Area, type: string, required: true, description: Product area }
+        period: { title: Period, type: string, required: false, description: Period key }
+        hourlyRate: { title: Hourly rate, type: number, required: false, description: Cost of an engineering hour, for money figures }
+    - key: create_rework_epic
+      name: Create rework epic
+      function: act-create-rework-epic
+      actionVerb: CREATE
+      description: Create only the Jira epic with rework stories and expected payback for a product area.
+      inputs:
+        area: { title: Area, type: string, required: true, description: Product area }
+        period: { title: Period, type: string, required: false, description: Period key }
+    - key: check_payoff
+      name: Check payoff
+      function: act-check-payoff
+      actionVerb: GET
+      description: Whether past rework paid off, comparing the area's weekly leak before and after the rework.
+      inputs:
+        area: { title: Area, type: string, required: false, description: Product area }
+        caseId: { title: Case id, type: string, required: false, description: Undertow case id }
+  rovo:mcp:
+    - key: undertow-mcp
+      name: Undertow
+      tools:
+        - get_area_cost
+        - list_hot_spots
+        - explain_area
+        - find_similar_bugs
+        - log_debt_note
+        - build_case
+        - create_rework_epic
+        - check_payoff
+  consumer:
+    - key: sync-consumer
+      queue: undertow-sync
+      function: sync
+    - key: seed-consumer
+      queue: undertow-seed
+      function: seed
+    - key: case-consumer
+      queue: undertow-case
+      function: case
+  scheduledTrigger:
+    - key: weekly
+      function: weekly-job
+      interval: week
+  webtrigger:
+    - key: selfcheck
+      function: selfcheck-job
+      response:
+        type: dynamic
+  sql:
+    - key: main
+      engine: mysql
+  function:
+    - key: ui
+      handler: index.ui
+    - key: issue-status
+      handler: index.issueStatus
+    - key: act-get-area-cost
+      handler: index.get_area_cost
+    - key: act-list-hot-spots
+      handler: index.list_hot_spots
+    - key: act-explain-area
+      handler: index.explain_area
+    - key: act-find-similar-bugs
+      handler: index.find_similar_bugs
+    - key: act-log-debt-note
+      handler: index.log_debt_note
+    - key: act-build-case
+      handler: index.build_case
+    - key: act-create-rework-epic
+      handler: index.create_rework_epic
+    - key: act-check-payoff
+      handler: index.check_payoff
+    - key: sync
+      handler: index.sync
+      timeoutSeconds: 900
+    - key: seed
+      handler: index.seed
+      timeoutSeconds: 900
+    - key: case
+      handler: index.caseJob
+      timeoutSeconds: 900
+    - key: weekly-job
+      handler: index.weekly
+      timeoutSeconds: 900
+    - key: selfcheck-job
+      handler: index.selfcheck
+      timeoutSeconds: 300
+resources:
+  - key: main
+    path: static/main/dist
+  - key: issue
+    path: static/issue/dist
+  - key: macro
+    path: static/macro/dist
+  - key: agent-prompt
+    path: prompts
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+    memoryMB: 512
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+permissions:
+  scopes:
+    read:jira-work:
+      allowImpersonation: true
+    write:jira-work:
+      allowImpersonation: true
+    read:jira-user:
+      allowImpersonation: true
+    manage:jira-project: {}
+    manage:jira-configuration: {}
+    read:page:confluence: {}
+    write:page:confluence: {}
+    read:space:confluence: {}
+    delete:page:confluence: {}
+    read:graph:issue:jira: {}
+    read:graph:user:atlassian: {}
+    read:graph:team:atlassian: {}
+    storage:app: {}
+  content:
+    styles:
+      - unsafe-inline

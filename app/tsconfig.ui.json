@@ -1,0 +1,25 @@
+{
+  // Custom UI frontends (static/*), the kit they import, and the shared contract types.
+  "compilerOptions": {
+    "target": "ES2021",
+    "lib": ["ES2021", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": ["vite/client", "node"],
+    "baseUrl": ".",
+    "paths": {
+      "@kit": ["../kit/src/index.ts"],
+      "@kit/*": ["../kit/src/*"],
+      "@contract": ["src/api/contract.ts"],
+      "@engine-types": ["src/engine/types.ts"],
+      "react": ["node_modules/@types/react"],
+      "react/*": ["node_modules/@types/react/*"]
+    }
+  },
+  "include": ["static/*/src/**/*.ts", "static/*/src/**/*.tsx", "static/shared/**/*.ts", "static/shared/**/*.tsx", "static/vite-env.d.ts", "static/*.ts", "static/*/vite.config.ts"]
+}

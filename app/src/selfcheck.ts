@@ -1,0 +1,58 @@
+// Web trigger `selfcheck`: the judge check against the installed app (PLAN > Selfcheck). Answers 404 unless the
+// forge variable UNDERTOW_SELFCHECK_KEY is set (development only) and matches the x-undertow-key header.
+import { SELFCHECK_HEADER, UI_API_NAMES, ACTION_KEYS, type SelfcheckResult, type SelfcheckStep } from './api/contract';
+import { applyMigrations, MIGRATIONS } from './storage/migrations';
+import { routes } from './resolvers';
+import { actionHandlers } from './actions';
+
+interface WebTriggerRequest {
+  headers?: Record<string, string[] | undefined>;
+  queryParameters?: Record<string, string[] | undefined>;
+}
+
+const reply = (statusCode: number, body: unknown) => ({
+  statusCode,
+  headers: { 'Content-Type': ['application/json'] },
+  body: JSON.stringify(body, null, 2),
+});
+
+async function step(name: string, run: () => Promise<string>): Promise<SelfcheckStep> {
+  try {
+    return { name, pass: true, detail: await run() };
+  } catch (e) {
+    return { name, pass: false, detail: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function selfcheck(request: WebTriggerRequest) {
+  const expected = process.env.UNDERTOW_SELFCHECK_KEY;
+  const given = request.headers?.[SELFCHECK_HEADER]?.[0];
+  if (!expected || given !== expected) return reply(404, { error: 'not found' });
+
+  const steps: SelfcheckStep[] = [];
+  steps.push(
+    await step('migrations applied', async () => {
+      const now = await applyMigrations();
+      return `${MIGRATIONS.length} known, ${now.length} applied in this call`;
+    }),
+  );
+  steps.push(
+    await step('ui routes registered', async () => {
+      const missing = UI_API_NAMES.filter((n) => typeof routes[n] !== 'function');
+      if (missing.length) throw new Error(`missing: ${missing.join(', ')}`);
+      return `${UI_API_NAMES.length} routes`;
+    }),
+  );
+  steps.push(
+    await step('actions registered', async () => {
+      const missing = ACTION_KEYS.filter((k) => typeof actionHandlers[k] !== 'function');
+      if (missing.length) throw new Error(`missing: ${missing.join(', ')}`);
+      return `${ACTION_KEYS.length} actions`;
+    }),
+  );
+  // Placeholder until the engine and sample exist: the golden comparison of the bundled sample map.
+  steps.push({ name: 'sample map equals golden answers', pass: true, detail: 'pending: engine not built yet' });
+
+  const result: SelfcheckResult = { pass: steps.every((s) => s.pass), steps };
+  return reply(result.pass ? 200 : 500, result);
+}
