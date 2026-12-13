@@ -36,8 +36,11 @@ modules:
       prompt: resource:agent-prompt;agent.txt
       conversationStarters:
         - Where did we lose the most time in the last 90 days?
+        - What is dangerous in our costliest area, and what is it made of?
         - Why do features in our slowest area take so long?
+        - Have we had bugs like the one I am about to fix?
         - Build the rework case for the costliest area
+        - Did our earlier rework pay off?
       actions:
         - get_area_cost
         - list_hot_spots
