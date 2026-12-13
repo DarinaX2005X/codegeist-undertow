@@ -22,8 +22,8 @@ export { MIN_SIMILARITY, jaccard, similarIssues } from './similar';
 export type { SimilarOptions } from './similar';
 export { EngineError, tokenize } from './util';
 export type { EngineErrorCode } from './util';
-export { permutationP, verdict } from './verdict';
-export type { CaseRow } from './verdict';
+export { permutationP, pooledShare, verdict, verdictFor } from './verdict';
+export type { CaseRow, WeekHours } from './verdict';
 
 /** The whole engine as one object, checked against the contract in types.ts. */
 export const engine: EngineApi = { attributeAreas, computeMap, planCase, verdict, similarIssues, periodRange };

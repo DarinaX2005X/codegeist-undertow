@@ -7,7 +7,8 @@
 */
 
 export type Basis = 'logged' | 'estimated';
-export type LossKind = 'bug' | 'incident' | 'reopened';
+/* 'feature': the hours a finished feature took beyond the product median, the feature-tax part of a leak */
+export type LossKind = 'bug' | 'incident' | 'reopened' | 'feature';
 
 export interface LossIssue {
   key: string;

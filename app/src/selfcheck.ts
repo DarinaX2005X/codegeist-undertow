@@ -4,6 +4,8 @@ import { SELFCHECK_HEADER, UI_API_NAMES, ACTION_KEYS, type SelfcheckResult, type
 import { applyMigrations, MIGRATIONS } from './storage/migrations';
 import { routes } from './resolvers';
 import { actionHandlers } from './actions';
+import { diffGolden, sampleGolden } from './engine/__fixtures__/golden';
+import golden from './engine/__fixtures__/sample-golden.json';
 
 interface WebTriggerRequest {
   headers?: Record<string, string[] | undefined>;
@@ -50,8 +52,13 @@ export async function selfcheck(request: WebTriggerRequest) {
       return `${ACTION_KEYS.length} actions`;
     }),
   );
-  // Placeholder until the engine and sample exist: the golden comparison of the bundled sample map.
-  steps.push({ name: 'sample map equals golden answers', pass: true, detail: 'pending: engine not built yet' });
+  steps.push(
+    await step('bundled sample map equals golden answers', async () => {
+      const diffs = diffGolden(golden, sampleGolden());
+      if (diffs.length) throw new Error(`${diffs.length} differences: ${diffs.slice(0, 5).join('; ')}`);
+      return 'all periods, receipts and cases match';
+    }),
+  );
 
   const result: SelfcheckResult = { pass: steps.every((s) => s.pass), steps };
   return reply(result.pass ? 200 : 500, result);

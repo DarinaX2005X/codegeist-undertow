@@ -194,7 +194,8 @@ const STOPWORDS = new Set(
     'wrong incorrect incorrectly correctly properly crash crashes crashed doesnt dont cant wont isnt arent didnt shouldnt cannot ' +
     'sometimes intermittent intermittently random randomly unexpected unexpectedly occasionally always never should must ' +
     'investigate investigation check checking update updated add added make makes made use used using new old work works working ' +
-    'happen happens happened returns returned return show shows shown showing get gets getting set sets'
+    'happen happens happened returns returned return show shows shown showing get gets getting set sets ' +
+    'once twice thrice time times now today yesterday sometime first last next one two three several multiple'
   ).split(/\s+/),
 );
 

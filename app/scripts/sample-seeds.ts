@@ -1,7 +1,7 @@
 // Tries many seeds and tells how often the story holds. Run: npx tsx scripts/sample-seeds.ts [count] [prefix]
 // A seed "fits" when: Payments leaks most with a clear feature tax from 10+ features, Search is unclear, Reporting has no case,
 // the Checkout case reads paid_off and the Notifications case not_clear, about 30% of issues have no worklogs, and the file stays small.
-import { computeMap, planCase, verdict } from '../src/engine';
+import { computeMap, planCase, verdictFor } from '../src/engine';
 import { buildCases, buildFacts } from '../src/sample/build';
 import { sampleSettings } from '../src/sample';
 import { generate, serialize } from './gen-sample';
@@ -20,7 +20,6 @@ for (let i = 0; i < count; i += 1) {
   const file = generate(seed);
   const facts = buildFacts(file, anchor);
   const map = computeMap(facts, settings, 'last-90d', now);
-  const wide = computeMap(facts, settings, 'last-180d', now);
   const top = map.areas[0]!;
   const search = map.areas.find((a) => a.area.id === 'search')!;
   const reporting = planCase(map, facts, 'reporting', settings);
@@ -28,8 +27,7 @@ for (let i = 0; i < count; i += 1) {
   for (const c of buildCases(file, anchor)) {
     const epic = file.epics.find((e) => e.key === c.epicKey)!;
     const doneAt = new Date(Date.parse(anchor) + (epic.doneDay ?? 0) * 86_400_000).toISOString();
-    const weekly = wide.areas.find((a) => a.area.id === c.areaId)?.weekly ?? [];
-    const v = verdict({ ...c, reworkDoneAt: doneAt } as never, weekly, now);
+    const v = verdictFor({ ...c, reworkDoneAt: doneAt } as never, facts, settings, now);
     states[c.areaId] = `${v.state}${v.changePct !== undefined ? ` ${(v.changePct * 100).toFixed(0)}% p=${v.pValue}` : ''}${v.activityChanged ? ' ACT' : ''}`;
   }
   const issues = file.issues.length + file.epics.length;
@@ -47,6 +45,7 @@ for (let i = 0; i < count; i += 1) {
     states.notifications?.startsWith('not_clear') &&
     !states.notifications?.includes('ACT') &&
     !states.checkout?.includes('ACT') &&
+    file.cases.every((c) => c.plan.paybackWeeks !== null && c.plan.stories.length >= 3) &&
     worklogs <= 1950 &&
     issues <= 490 &&
     noWl >= 0.27 &&

@@ -1,3 +1,4 @@
 static/*/dist/
 out/
 .env.local
+.manifest-validate.yml

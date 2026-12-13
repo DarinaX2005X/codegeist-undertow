@@ -1,14 +1,16 @@
 // Did the rework pay off? (PLAN engine 9, rules from the P8 simulation.) Weekly leak share before (the frozen baseline)
 // against full weeks after the rework was done; one-sided permutation test with 2,000 seeded shuffles.
 // paid_off needs p < 0.1 AND a fall of at least 20% AND steady activity. Wording: "likely", "correlates", never "caused".
-import type { ReworkCase, Verdict, WeeklyPoint } from './types';
-import { DAY, WEEK, fmtHours, fmtP, fmtPct, hash32, mean, mondayOnOrAfter, mulberry32, round, toMs } from './util';
+import type { IssueFact, ReworkCase, Settings, Verdict, WeeklyPoint } from './types';
+import { computeMap } from './map';
+import { DAY, WEEK, fmtHours, fmtP, fmtPct, hash32, mean, mondayOnOrAfter, mulberry32, round, toDateOnly, toMs } from './util';
 
 export const SHUFFLES = 2000;
 export const P_THRESHOLD = 0.1;
 export const MIN_DROP = 0.2;
 export const ACTIVITY_CHANGE = 0.4;
-export const MAX_AFTER_WEEKS = 12;
+/** "Saved so far" counts at most a year of weeks after the rework. */
+export const MAX_SAVINGS_WEEKS = 52;
 export const MIN_BASELINE_WEEKS = 4;
 
 export type CaseRow = ReworkCase & { reworkDoneAt?: string; actualCostHours?: number };
@@ -111,8 +113,10 @@ export function verdict(caseRow: CaseRow, weekly: readonly WeeklyPoint[], now: s
   let saved = 0;
   for (const w of sinceDone) saved += before * w.all - w.leak;
   const realisedSavingsHours = round(saved, 1);
-  const actualCostHours = round(caseRow.actualCostHours ?? caseRow.plan.costHours, 1);
-  const costWord = caseRow.actualCostHours !== undefined ? 'its cost' : 'its planned cost';
+  // no hours logged on the epic yet means "not known", not "free": fall back to the planned cost and say so
+  const hasActual = caseRow.actualCostHours !== undefined && caseRow.actualCostHours > 0;
+  const actualCostHours = round(hasActual ? (caseRow.actualCostHours ?? 0) : caseRow.plan.costHours, 1);
+  const costWord = hasActual ? 'its cost' : 'its planned cost';
   const paybackProgress = actualCostHours > 0 ? round(Math.max(0, saved) / actualCostHours, 2) : undefined;
   const money = { realisedSavingsHours, actualCostHours, ...(paybackProgress !== undefined ? { paybackProgress } : {}) };
   const savedPhrase =
@@ -151,7 +155,7 @@ export function verdict(caseRow: CaseRow, weekly: readonly WeeklyPoint[], now: s
     };
   }
 
-  const pValue = round(permutationP(beforeShares, afterShares, hash32(`${caseRow.caseId}|${weeksAfter}`)), 4);
+  const pValue = round(permutationP(baseWeeks, usable, hash32(`${caseRow.caseId}|${weeksAfter}`)), 4);
   const fell = changePct < 0;
   const pct = fmtPct(Math.abs(changePct));
   const common = { ...base, weeksAfter, afterShare, changePct, pValue, activityChanged, ...money };
@@ -181,6 +185,19 @@ export function verdict(caseRow: CaseRow, weekly: readonly WeeklyPoint[], now: s
     state: 'not_clear',
     sentence: `Not clear yet: after the rework, leak in ${area} fell by ${pct} (${fmtP(pValue)}). ${why} ${savedPhrase}`,
   };
+}
+
+/**
+ * The verdict of a case straight from facts: the area's weekly series from the Monday after the rework to today,
+ * computed by the same engine as the map. The one way the resolver, the weekly job and the selfcheck get a verdict.
+ */
+export function verdictFor(caseRow: CaseRow, facts: readonly IssueFact[], settings: Settings, now: string): Verdict {
+  if (!caseRow.reworkDoneAt || toMs(caseRow.reworkDoneAt) > toMs(now)) return verdict(caseRow, [], now);
+  const from = toDateOnly(mondayOnOrAfter(toMs(caseRow.reworkDoneAt)));
+  const to = toDateOnly(toMs(now));
+  if (to < from) return verdict(caseRow, [], now);
+  const map = computeMap(facts, settings, `custom:${from}_${to}`, now, { dataset: caseRow.dataset });
+  return verdict(caseRow, map.areas.find((a) => a.area.id === caseRow.areaId)?.weekly ?? [], now);
 }
 
 /** Weeks between two instants, for "week n of W" outside the verdict (e.g. the case list). */

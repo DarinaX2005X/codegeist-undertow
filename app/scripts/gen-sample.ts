@@ -20,7 +20,7 @@ import type { Rng } from './sample-rng';
 import { AREAS, DEBT_NOTES, NUMBER_SLOTS, OTHER_TASKS, PEOPLE, SLOTS, SUBTASK_PARTS, SUFFIXES } from './sample-content';
 import type { AreaProfile } from './sample-content';
 
-export const DEFAULT_SEED = 'quayside-18';
+export const DEFAULT_SEED = 'quayside-97';
 
 const Y0 = -364; // first day of the year of history, offset from the anchor (Monday of the current week)
 const LAST_WORKED = -2; // nothing is logged after this day: the current week has just begun

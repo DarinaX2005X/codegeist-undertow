@@ -1,6 +1,6 @@
 // Runs the real engine on the bundled sample and prints the story it finds.
 // Run: npx tsx scripts/sample-engine.ts [--now=2026-12-09T12:00:00Z]
-import { computeMap, verdict } from '../src/engine';
+import { computeMap, verdictFor } from '../src/engine';
 import { anchorOf, loadSample, loadSampleCases, sampleSettings } from '../src/sample';
 
 const nowArg = process.argv.find((a) => a.startsWith('--now='))?.split('=')[1];
@@ -21,12 +21,10 @@ for (const period of ['last-90d', 'last-180d'] as const) {
   if (period === 'last-90d') for (const n of map.notes) console.log(`note: ${n}`);
 }
 
-const wide = computeMap(facts, settings, 'last-180d', now);
 const cases = loadSampleCases(anchor);
 console.log('\n== past cases');
 for (const c of cases) {
-  const weekly = wide.areas.find((a) => a.area.id === c.areaId)?.weekly ?? [];
-  const v = verdict(c, weekly, now);
+  const v = verdictFor(c, facts, settings, now);
   console.log(`${c.areaName}: ${v.state} week ${v.weeksAfter}/${v.windowWeeks}; before ${(v.beforeShare * 100).toFixed(1)}% after ${v.afterShare !== undefined ? (v.afterShare * 100).toFixed(1) + '%' : '-'} change ${v.changePct !== undefined ? (v.changePct * 100).toFixed(0) + '%' : '-'} p=${v.pValue} activityChanged=${v.activityChanged} saved ${v.realisedSavingsHours} h of ${v.actualCostHours} h`);
   console.log(`   ${v.sentence}`);
 }

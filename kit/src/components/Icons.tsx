@@ -129,4 +129,4 @@ export const IconChat = (p: P) => (
   </I>
 );
 
-export const KIND_ICON = { bug: IconBug, incident: IconIncident, reopened: IconReopen } as const;
+export const KIND_ICON = { bug: IconBug, incident: IconIncident, reopened: IconReopen, feature: IconFeature } as const;

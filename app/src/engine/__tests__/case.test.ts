@@ -226,6 +226,10 @@ describe('verdict', () => {
       expect(JSON.stringify(verdict(row, w, SIX_WEEKS_LATER))).toBe(JSON.stringify(v));
     }
     expect(verdict(caseRow({ actualCostHours: undefined }), after([18, 22, 18, 22, 18, 22]), SIX_WEEKS_LATER).sentence).toContain('planned cost');
+    // nothing logged on the epic yet is "not known", not "free": 120 h saved against the planned 64 h
+    const zero = verdict(caseRow({ actualCostHours: 0 }), after([18, 22, 18, 22, 18, 22]), SIX_WEEKS_LATER);
+    expect(zero).toMatchObject({ actualCostHours: 64, paybackProgress: 1.88 });
+    expect(zero.sentence).toContain('188% of its planned cost');
   });
 });
 
@@ -243,18 +247,22 @@ describe('similarIssues', () => {
 
   it('tokenizes the same way as the clusters', () => {
     expect(tokenize(q)).toEqual(['gateway', 'refund', 'retried', 'webhook']);
-    expect(tokenize('Refund webhook times out')).toEqual(['refund', 'time', 'webhook']);
+    // "times", "out", "twice", "after", "from" and numbers carry no meaning
+    expect(tokenize('Refund webhook times out')).toEqual(['refund', 'webhook']);
+    expect(tokenize('Refund webhook retried twice after 504 from gateway')).toEqual(['gateway', 'refund', 'retried', 'webhook']);
   });
 
   it('ranks bugs and incidents of the area by Jaccard overlap, at least 0.2', () => {
     const s = similarIssues(q, facts, 'payments', 3, { settings: settings() });
-    // PAY-1: 4 shared of 5 = 0.8; PAY-2: 2 shared of 5 = 0.4; PAY-3: 0; PAY-4 is a feature; SRCH-1 another area
+    // PAY-1: the same 4 tokens = 1; PAY-2: 2 shared of 4 = 0.5; PAY-3: 0; PAY-4 is a feature; SRCH-1 another area
     expect(s.map((r) => [r.issueKey, r.reason])).toEqual([
-      ['PAY-1', 'Similar wording (0.8): gateway, refund, retried, webhook'],
-      ['PAY-2', 'Similar wording (0.4): refund, webhook'],
+      ['PAY-1', 'Similar wording (1): gateway, refund, retried, webhook'],
+      ['PAY-2', 'Similar wording (0.5): refund, webhook'],
     ]);
     expect(s[0]).toMatchObject({ hours: 10, contribution: 10, hoursSource: 'logged' });
-    expect(jaccard(tokenize(q), tokenize('Refund webhook times out'))).toBe(0.4);
+    expect(jaccard(tokenize(q), tokenize('Refund webhook times out'))).toBe(0.5);
+    // "Card token expired at checkout" shares nothing; "Refund search index" shares 1 of 6 = 0.17 < 0.2
+    expect(jaccard(tokenize(q), tokenize('Refund search index'))).toBeLessThan(0.2);
   });
 
   it('leaves out the issue asked about, and ties go to the costlier issue', () => {

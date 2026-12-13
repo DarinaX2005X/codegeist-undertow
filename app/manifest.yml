@@ -31,7 +31,8 @@ modules:
   rovo:agent:
     - key: undertow-agent
       name: Undertow
-      description: Shows where engineering time leaks to technical debt, in hours traced to Jira issues, and builds the case for rework.
+      description: Shows where engineering time leaks to technical debt, in hours
+        traced to Jira issues, and builds the case for rework.
       prompt: resource:agent-prompt;agent.txt
       conversationStarters:
         - Where did we lose the most time in the last 90 days?
@@ -51,58 +52,133 @@ modules:
       name: Get area cost
       function: act-get-area-cost
       actionVerb: GET
-      description: Hours lost in one product area in a period, split into bugs, incidents, reopened work and feature tax, with the Jira issues behind them.
+      description: Hours lost in one product area in a period, split into bugs,
+        incidents, reopened work and feature tax, with the Jira issues behind
+        them.
       inputs:
-        area: { title: Area, type: string, required: true, description: "Product area name or id, e.g. Payments" }
-        period: { title: Period, type: string, required: false, description: "last-30d, last-90d, last-180d or a quarter like 2026-Q3" }
+        area:
+          {
+            title: Area,
+            type: string,
+            required: true,
+            description: "Product area name or id, e.g. Payments"
+          }
+        period:
+          {
+            title: Period,
+            type: string,
+            required: false,
+            description: "last-30d, last-90d, last-180d or a quarter like 2026-Q3"
+          }
     - key: list_hot_spots
       name: List hot spots
       function: act-list-hot-spots
       actionVerb: GET
-      description: Product areas ranked by hours lost to bugs, incidents, reopened work and feature tax.
+      description: Product areas ranked by hours lost to bugs, incidents, reopened
+        work and feature tax.
       inputs:
-        period: { title: Period, type: string, required: false, description: "last-30d, last-90d, last-180d or a quarter like 2026-Q3" }
-        limit: { title: Limit, type: integer, required: false, description: "How many areas, 1 to 20" }
+        period:
+          {
+            title: Period,
+            type: string,
+            required: false,
+            description: "last-30d, last-90d, last-180d or a quarter like 2026-Q3"
+          }
+        limit:
+          {
+            title: Limit,
+            type: integer,
+            required: false,
+            description: "How many areas, 1 to 20"
+          }
     - key: explain_area
       name: Explain area
       function: act-explain-area
       actionVerb: GET
-      description: Why an area is costly, its clusters of recurring bugs, feature tax with its range, weekly trend and past rework cases.
+      description: Why an area is costly, its clusters of recurring bugs, feature tax
+        with its range, weekly trend and past rework cases.
       inputs:
-        area: { title: Area, type: string, required: true, description: Product area name or id }
+        area:
+          {
+            title: Area,
+            type: string,
+            required: true,
+            description: Product area name or id
+          }
         period: { title: Period, type: string, required: false, description: Period key }
     - key: find_similar_bugs
       name: Find similar past bugs
       function: act-find-similar-bugs
       actionVerb: GET
-      description: Past bugs and incidents similar to a Jira issue or a description of a change, in the same product area.
+      description: Past bugs and incidents similar to a Jira issue or a description of
+        a change, in the same product area.
       inputs:
-        issueKey: { title: Issue key, type: string, required: false, description: Jira issue key }
-        text: { title: Text, type: string, required: false, description: What the change or bug is about }
+        issueKey:
+          {
+            title: Issue key,
+            type: string,
+            required: false,
+            description: Jira issue key
+          }
+        text:
+          {
+            title: Text,
+            type: string,
+            required: false,
+            description: What the change or bug is about
+          }
     - key: log_debt_note
       name: Log debt note
       function: act-log-debt-note
       actionVerb: CREATE
-      description: Record time a developer lost to technical debt, with a short note, against a product area or a Jira issue.
+      description: Record time a developer lost to technical debt, with a short note,
+        against a product area or a Jira issue.
       inputs:
-        hours: { title: Hours, type: number, required: true, description: "Hours lost, 0.25 to 40" }
-        note: { title: Note, type: string, required: true, description: What slowed the work down }
+        hours:
+          {
+            title: Hours,
+            type: number,
+            required: true,
+            description: "Hours lost, 0.25 to 40"
+          }
+        note:
+          {
+            title: Note,
+            type: string,
+            required: true,
+            description: What slowed the work down
+          }
         area: { title: Area, type: string, required: false, description: Product area }
-        issueKey: { title: Issue key, type: string, required: false, description: Related Jira issue }
+        issueKey:
+          {
+            title: Issue key,
+            type: string,
+            required: false,
+            description: Related Jira issue
+          }
     - key: build_case
       name: Build rework case
       function: act-build-case
       actionVerb: CREATE
-      description: Create the rework case for a product area, a Confluence page and a Jira epic with stories and payback in weeks.
+      description: Create the rework case for a product area, a Confluence page and a
+        Jira epic with stories and payback in weeks.
       inputs:
         area: { title: Area, type: string, required: true, description: Product area }
         period: { title: Period, type: string, required: false, description: Period key }
-        hourlyRate: { title: Hourly rate, type: number, required: false, description: Cost of an engineering hour, for money figures }
+        hourlyRate:
+          {
+            title: Hourly rate,
+            type: number,
+            required: false,
+            description: Cost of an engineering hour,
+            for money figures
+          }
     - key: create_rework_epic
       name: Create rework epic
       function: act-create-rework-epic
       actionVerb: CREATE
-      description: Create only the Jira epic with rework stories and expected payback for a product area.
+      description: Create only the Jira epic with rework stories and expected payback
+        for a product area.
       inputs:
         area: { title: Area, type: string, required: true, description: Product area }
         period: { title: Period, type: string, required: false, description: Period key }
@@ -110,10 +186,17 @@ modules:
       name: Check payoff
       function: act-check-payoff
       actionVerb: GET
-      description: Whether past rework paid off, comparing the area's weekly leak before and after the rework.
+      description: Whether past rework paid off, comparing the area's weekly leak
+        before and after the rework.
       inputs:
         area: { title: Area, type: string, required: false, description: Product area }
-        caseId: { title: Case id, type: string, required: false, description: Undertow case id }
+        caseId:
+          {
+            title: Case id,
+            type: string,
+            required: false,
+            description: Undertow case id
+          }
   rovo:mcp:
     - key: undertow-mcp
       name: Undertow
@@ -183,7 +266,6 @@ modules:
       timeoutSeconds: 900
     - key: selfcheck-job
       handler: index.selfcheck
-      timeoutSeconds: 300
 resources:
   - key: main
     path: static/main/dist
@@ -194,7 +276,13 @@ resources:
   - key: agent-prompt
     path: prompts
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/83b97607-af6d-4ae5-a716-5d0103fad757
+  rovo:
+    tag: undertow
+    description: Hours lost to technical debt per product area, traced to Jira issues; rework cases.
+    keywords:
+      - tech debt
+      - rework
   runtime:
     name: nodejs22.x
     memoryMB: 512

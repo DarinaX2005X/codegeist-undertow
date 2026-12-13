@@ -91,7 +91,10 @@ export function planCase(map: MapResult, facts: readonly IssueFact[], areaId: st
     const t = Date.parse(`${w.weekStart}T00:00:00.000Z`);
     return t >= fromMs && t + 7 * DAY <= toMsV;
   });
-  const series = (full.length >= 4 ? full : ar.weekly).map((w) => w.leak);
+  // feature tax is an overrun per feature, not a weekly event: spread it evenly instead of the week each feature finished
+  const weeksUsed = full.length >= 4 ? full : ar.weekly;
+  const excessPerWeek = ar.featureTax.status === 'clear' ? ar.featureTax.excess.hours / weeks : 0;
+  const series = weeksUsed.map((w) => w.unplanned + excessPerWeek);
   const targetPerWeek = target * allPerWeek;
   let low = quantile(series, 0.25) - targetPerWeek;
   let high = quantile(series, 0.75) - targetPerWeek;

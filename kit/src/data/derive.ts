@@ -12,10 +12,13 @@ export interface Area {
   estimatedHours: number;
   /** 0..1 share of lostHours that comes from worklogs */
   loggedShare: number;
-  previousLostHours: number;
+  /** last period's depth (the tide mark); null when the previous period is not known */
+  previousLostHours: number | null;
   featureMedianHours: number;
-  /** area feature median / product feature median */
+  /** area feature median / product feature median; NaN when there is no multiplier to state */
   featureTax: number;
+  /** what the section writes under the name instead of "features 2.0×", e.g. "3 features, too few" */
+  featureTaxLabel?: string;
   byKind: Record<LossKind, number>;
   issues: LossIssue[];
   features: AreaInput['features'];
@@ -34,7 +37,7 @@ export function deriveArea(a: AreaInput, productMedian = PRODUCT_FEATURE_MEDIAN_
   const sum = (b?: Basis) => a.issues.filter((i) => !b || i.basis === b).reduce((t, i) => t + i.hours, 0);
   const lost = sum();
   const logged = sum('logged');
-  const byKind: Record<LossKind, number> = { bug: 0, incident: 0, reopened: 0 };
+  const byKind: Record<LossKind, number> = { bug: 0, incident: 0, reopened: 0, feature: 0 };
   a.issues.forEach((i) => (byKind[i.kind] += i.hours));
   const fm = median(a.features.map((f) => f.hours));
   return {
@@ -100,4 +103,5 @@ export const KIND_LABEL: Record<LossKind, { one: string; many: string }> = {
   bug: { one: 'bug', many: 'Bugs' },
   incident: { one: 'incident', many: 'Incidents' },
   reopened: { one: 'reopened issue', many: 'Reopened issues' },
+  feature: { one: 'slower feature', many: 'Slower features' },
 };
