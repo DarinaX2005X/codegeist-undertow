@@ -104,7 +104,14 @@ export interface IssueContextView {
 
 /** What the chosen projects hold, so a person sees which issue types catch the work before choosing what counts as unplanned. */
 export interface ScopePreview {
+  /** Issues in the projects, whenever they were updated. */
   issues: number;
+  /** Issues updated within the requested lookback: what a sync would read (capped at `cap`). */
+  inLookback: number;
+  /** ISO date of the most recently updated issue in the projects, with no lookback filter. */
+  lastActivity?: string;
+  /** ISO date of the oldest created issue in the projects, with no lookback filter. */
+  firstActivity?: string;
   capped: boolean;
   cap: number;
   types: { name: string; count: number }[];

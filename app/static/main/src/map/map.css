@@ -38,9 +38,14 @@
 .ut-map__stateactions { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: center; }
 .ut-map__stateproblem { max-width: calc(760px + 2 * var(--gutter)); }
 
+/* the survey block stands beside the headline in a wide frame; in a narrow one it waits beside the heaviest issues,
+   so the section is not pushed below the first screen */
+.ut-map__total-below { display: none; }
 @container (max-width: 900px) {
   .ut-map__lead { grid-template-columns: 1fr; gap: var(--s-5); }
-  .ut-map__total { border-left: 0; border-top: 1px solid var(--rule); padding: var(--s-4) 0 0; margin: 0; }
+  .ut-map__lead > .ut-map__total { display: none; }
+  .ut-map__total-below { display: block; }
+  .ut-map__total-below .ut-map__total { border-left: 0; border-bottom: 1px solid var(--rule); padding: 0 0 var(--s-4); margin: 0; }
   .ut-map__below { grid-template-columns: 1fr; margin-top: -24px; gap: var(--s-6); }
   .ut-map__top { padding-top: 0; }
 }
@@ -54,6 +59,13 @@
   .ut-map__parts > * { flex: 1 1 0; min-width: 0; }
   .ut-map__actions .ut-btn { width: 100%; }
   .ut-map__stateactions { flex-direction: column; align-items: stretch; }
+}
+
+/* a short frame (Jira on a laptop): tighter steps between headline, lead and section, same type */
+@media (max-height: 760px) {
+  .ut-map__sub { margin-top: var(--s-3); }
+  .ut-map__sample { margin-top: var(--s-2); }
+  .ut-map__sea { margin-top: var(--s-5); }
 }
 
 /* receipts on a sheet slid over the chart: from the right on a desktop, from below on a phone */

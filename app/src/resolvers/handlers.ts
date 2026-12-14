@@ -372,7 +372,7 @@ export function makeHandlers(svc: Services): Handlers {
       const keys = Array.isArray(body.projectKeys) ? [...new Set(body.projectKeys.map((k) => String(k).trim().toUpperCase()))] : [];
       if (!keys.length || keys.length > 20 || keys.some((k) => !PROJECT_KEY.test(k))) throw new ApiFailure('INVALID_INPUT', 'Choose between 1 and 20 Jira projects.');
       const days = Number(body.lookbackDays);
-      if (!Number.isInteger(days) || days < 30 || days > 730) throw new ApiFailure('INVALID_INPUT', 'Look back between 30 and 730 days.');
+      if (!Number.isInteger(days) || days < 30 || days > 3650) throw new ApiFailure('INVALID_INPUT', 'Look back between 30 days and 10 years (3,650 days).');
       const denied = await projectsNotBrowsable(svc.jira(), keys);
       if (denied.length) throw new ApiFailure('FORBIDDEN', `You cannot open ${denied.join(', ')}, so it cannot be previewed as you.`);
       return previewScope(svc.jira(), keys, days);

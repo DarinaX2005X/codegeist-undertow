@@ -348,7 +348,7 @@ function CheckView({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) =
               Open {c.areaName}
             </Button>
             {inJira && (
-              <Button variant="quiet" icon={<IconChat size={18} />} onClick={() => void rovo.open(openUndertow(payoffQuestion(c.areaName)))}>
+              <Button variant="quiet" icon={<IconChat size={18} />} onClick={() => void rovo.open({ type: 'forge', ...openUndertow(payoffQuestion(c.areaName)) })}>
                 Ask Undertow about it
               </Button>
             )}

@@ -267,6 +267,19 @@
 .ut-sounding__tax { font: var(--t-figure-s); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ut-sounding__tax[data-high] { color: var(--text-2); font-weight: 600; }
 .ut-sounding__col:hover .ut-sounding__area, .ut-sounding__col[aria-pressed='true'] .ut-sounding__area { color: var(--text); }
+/* narrow columns: names on two tiers, each label twice a column wide; the upper tier drops a hairline to its trench */
+.ut-sounding__col[data-tier] .ut-sounding__name { position: relative; width: calc(200% - 8px); flex: none; }
+.ut-sounding__col[data-tier='high'] .ut-sounding__name { padding-bottom: 62px; }
+.ut-sounding__col[data-tier='high'] .ut-sounding__name::after {
+  content: ''; position: absolute; left: 50%; bottom: 8px; height: 22px; width: 1px; background: var(--rule-strong);
+}
+/* the first and last labels stand inside the frame: one and a half columns wide, from the frame's edge */
+.ut-sounding__col[data-edge] .ut-sounding__name { width: calc(150% - 8px); }
+.ut-sounding__col[data-edge='start'] { align-items: flex-start; text-align: left; }
+.ut-sounding__col[data-edge='start'] .ut-sounding__name { padding-left: var(--s-2); }
+.ut-sounding__col[data-edge='end'] { align-items: flex-end; text-align: right; }
+.ut-sounding__col[data-edge='end'] .ut-sounding__name { padding-right: var(--s-2); }
+.ut-sounding__col[data-edge='end'] .ut-sounding__name::after { left: 67%; }
 .ut-sounding__stage { position: absolute; left: 0; right: 0; margin: 0; text-align: center; font: var(--t-label); color: var(--text-2); }
 .ut-sounding__empty { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; }
 

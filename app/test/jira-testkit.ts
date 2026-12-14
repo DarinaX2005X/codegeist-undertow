@@ -101,6 +101,10 @@ export function fakeJira(site: FakeSite): FakeJira {
           const keys = (/key in \(([^)]*)\)/.exec(jql)?.[1] ?? '').split(',');
           pool = site.issues.filter((i) => keys.includes(i.key));
         } else if (/updated >= -\d+m/.test(jql)) pool = site.issues.filter((i) => site.recentIds?.includes(i.id));
+        if (/ORDER BY updated DESC/.test(jql) || /ORDER BY created ASC/.test(jql)) {
+          const f = (i: JiraIssue): string => String((i.fields as Record<string, unknown>).updated ?? i.fields.created);
+          pool = [...pool].sort((a, c) => (/created ASC/.test(jql) ? (String(a.fields.created) < String(c.fields.created) ? -1 : 1) : f(a) < f(c) ? 1 : -1));
+        }
         const size = Number(b.maxResults ?? 50);
         const start = Number(b.nextPageToken ?? 0);
         const page = pool.slice(start, start + size);

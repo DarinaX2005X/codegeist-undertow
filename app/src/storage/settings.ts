@@ -54,7 +54,7 @@ export function checkPatch(input: unknown): PatchCheck {
   }
   if ('lookbackDays' in input) {
     const n = Number(input.lookbackDays);
-    if (!Number.isInteger(n) || n < 30 || n > 730) return bad('Look back between 30 and 730 days.');
+    if (!Number.isInteger(n) || n < 30 || n > 3650) return bad('Look back between 30 days and 10 years (3,650 days).');
     patch.lookbackDays = n;
   }
   if ('areaSource' in input) {

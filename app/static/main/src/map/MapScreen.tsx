@@ -65,6 +65,7 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
   useEffect(() => setSelected(worst?.area.id), [worst?.area.id]);
   const [receipts, setReceipts] = useState<ReceiptsRequest | null>(null);
 
+  const seaHeight = useSeaHeight();
   const sel = map.areas.find((a) => a.area.id === selected) ?? worst;
   const selKit = kit.find((a) => a.id === sel?.area.id);
   const anyFeature = map.areas.some((a) => featureTaxHours(a) > 0);
@@ -93,7 +94,7 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
       </section>
 
       <div className="ut-map__sea">
-        <Sounding areas={kit} selectedId={sel?.area.id} onSelect={setSelected} previousLabel={previousLabel} />
+        <Sounding areas={kit} selectedId={sel?.area.id} onSelect={setSelected} previousLabel={previousLabel} height={seaHeight} />
       </div>
 
       {sel && selKit && (
@@ -108,6 +109,9 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
             onReceipts={setReceipts}
           />
           <aside className="ut-map__top" aria-label={`Heaviest issues in ${sel.area.name}`}>
+            <div className="ut-map__total-below">
+              <Total map={map} kit={kit} phrase={phrase} onOpen={setReceipts} />
+            </div>
             <h3 className="ut-label ut-map__toph">Heaviest issues in {sel.area.name}</h3>
             {selKit.issues.length ? (
               <ol className="ut-map__toplist">
@@ -174,6 +178,18 @@ function Total({ map, kit, phrase, onOpen }: { map: MapView; kit: Area[]; phrase
 function basisWordTotals(map: MapView): string {
   const s = map.totals.hoursSource;
   return s === 'logged' ? 'All from worklogs' : s === 'estimate' ? 'Estimated from time in progress, no worklogs' : 'Partly from worklogs, the rest estimated from time in progress';
+}
+
+/* Jira gives the page a frame of its own height (about 650 px on a 1280×720 laptop, no auto-resize): the section
+   gives up depth in a short frame so the headline, the whole section and the top of the selected area fit in it. */
+function useSeaHeight(): number {
+  const [h, setH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
+  useEffect(() => {
+    const on = () => setH(window.innerHeight);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return Math.round(Math.min(400, Math.max(260, h - 380)));
 }
 
 const KIND_WORD: Record<LossKind, string> = { bug: 'bug', incident: 'incident', reopened: 'reopened', feature: 'slower feature' };
