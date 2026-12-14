@@ -142,7 +142,12 @@ export function packIntervals(file: SampleFile, anchor: string, utcOffsetMinutes
       let d = Math.floor(day);
       const dow = ((d % 7) + 7) % 7; // the anchor is a Monday
       if (dow >= 5) d -= dow - 4; // the estimate rule does not count weekends: the slice moves to the Friday of its week
-      entries.push({ issueId: issue.id, idx, n, day: d, person, seconds });
+      // a slice longer than a working day (the bundled sample has one of 13.5 h) is cut into whole working days
+      for (let left = seconds, part = 0; left > 0; part++) {
+        const take = Math.min(left, 8 * HOUR_S);
+        entries.push({ issueId: issue.id, idx, n: n * 10 + part, day: d, person, seconds: take });
+        left -= take;
+      }
     });
   });
   entries.sort((a, b) => a.day - b.day || a.person - b.person || a.idx - b.idx || a.n - b.n);

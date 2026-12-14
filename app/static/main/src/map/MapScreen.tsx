@@ -189,6 +189,7 @@ function useSeaHeight(): number {
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+  // never under 260: below that the deepest trench is too shallow to read as the subject
   return Math.round(Math.min(400, Math.max(260, h - 380)));
 }
 

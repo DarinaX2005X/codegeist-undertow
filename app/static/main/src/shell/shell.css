@@ -23,6 +23,10 @@ body { background: var(--field); }
 .ut-shell__missing { padding: var(--s-7) var(--gutter); display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start; }
 .ut-shell__missing .ut-body { max-width: var(--reading-max); }
 
+@media (max-height: 760px) {
+  .ut-shell__bar { margin-bottom: var(--s-5); }
+}
+
 @container (max-width: 600px) {
   .ut-shell > *, .ut-page > * { --gutter: var(--s-4); }
   .ut-shell__bar { padding-top: var(--s-4); margin-bottom: var(--s-6); row-gap: var(--s-3); }
