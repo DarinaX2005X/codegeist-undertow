@@ -1,29 +1,24 @@
-// Issue context (jira:issueContext `undertow-issue`). Scaffold frame; the warning, area figures and similar bugs replace App.
-import { useEffect, useState } from 'react';
-import { view } from '@forge/bridge';
-import { Mark } from '@kit';
-import type { ApiResponse, IssueContextView } from '@contract';
+// Issue context (jira:issueContext `undertow-issue`): the warning on an issue, in the issue view's right column.
+import './bridgeShim';
+import '@kit/tokens.css';
+import '@kit/components.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { boot } from '../../shared/boot';
-import { call } from '../../shared/api';
+import { useHarness } from './client';
+import { App } from './Panel';
 
-function App() {
-  const [res, setRes] = useState<ApiResponse<IssueContextView> | null>(null);
-  useEffect(() => {
-    view
-      .getContext()
-      .then((ctx) => {
-        const issueKey = (ctx.extension as { issue?: { key?: string } }).issue?.key ?? '';
-        return call('getIssueContext', { issueKey });
-      })
-      .then(setRes)
-      .catch(() => setRes({ ok: false, error: { code: 'INTERNAL', message: 'No Jira context', retryable: false } }));
-  }, []);
-  return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 8 }}>
-      <Mark size={20} />
-      <span>{res === null ? 'Undertow…' : res.ok ? 'Undertow is ready.' : `Undertow: ${res.error.code}`}</span>
-    </div>
+if (useHarness) {
+  // Local dev outside Jira: the bridge is absent, so mount directly. ?theme=dark shows what view.theme.enable() sets in Jira.
+  const theme = new URLSearchParams(window.location.search).get('theme');
+  if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-color-mode', theme);
+  const el = document.getElementById('root')!;
+  el.classList.add('ut-root');
+  createRoot(el).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
   );
+} else {
+  boot(<App />);
 }
-
-boot(<App />);
