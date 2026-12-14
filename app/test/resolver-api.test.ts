@@ -18,13 +18,16 @@ const data = async (env: TestEnv, name: string, payload?: unknown) => {
 };
 
 /** The viewer's Jira: projects, permissions. */
-function withPermissions(env: TestEnv, deny: string[] = []) {
+function withPermissions(env: TestEnv, deny: string[] = [], denyCreate: string[] = [], admin = true) {
   const inner = env.jira.request.bind(env.jira);
   env.svc.jira = () => ({
     request: async <T,>(m: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => {
       const perm = /mypermissions\?projectKey=(\w+)&permissions=BROWSE_PROJECTS/.exec(path);
-      if (perm) return { status: 200, ok: true, data: { permissions: { BROWSE_PROJECTS: { havePermission: !deny.includes(perm[1]!) } } } as unknown as T };
-      if (path.includes('permissions=ADMINISTER')) return { status: 200, ok: true, data: { permissions: { ADMINISTER: { havePermission: true } } } as unknown as T };
+      if (perm) {
+        const p = perm[1]!;
+        return { status: 200, ok: true, data: { permissions: { BROWSE_PROJECTS: { havePermission: !deny.includes(p) }, CREATE_ISSUES: { havePermission: !deny.includes(p) && !denyCreate.includes(p) } } } as unknown as T };
+      }
+      if (path.includes('permissions=ADMINISTER')) return { status: 200, ok: true, data: { permissions: { ADMINISTER: { havePermission: admin } } } as unknown as T };
       if (path.startsWith('/rest/api/3/project/search')) return { status: 200, ok: true, data: { values: [{ key: 'TIDE', name: 'Tide' }, { key: 'UT1', name: 'Probe' }], isLast: true } as unknown as T };
       return inner<T>(m, path, body);
     },
@@ -265,5 +268,48 @@ describe('previewScope and the case retry', () => {
     await env.kv.set('job:' + again.job.jobId, { ...again.job, state: 'done' });
     await env.repo.updateCase({ ...row, pageError: undefined } as never, 1);
     expect(await call(env, 'buildCase', { caseId: 'c-1', epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+  });
+});
+
+describe('where a case may be written', () => {
+  async function ready() {
+    const env = await makeEnv(site());
+    withPermissions(env);
+    await data(env, 'saveSettings', { patch: { projectKeys: ['TIDE'] }, expectedVersion: 1 });
+    await env.pump();
+    return env;
+  }
+  const row = (createdBy: string) => ({
+    caseId: 'c-9', dataset: 'site', areaId: 'payments', areaName: 'Payments', createdAt: '2026-03-01T00:00:00.000Z', createdBy, state: 'done', pageError: 'no page',
+    epicKey: 'TIDE-50', storyKeys: [], plan: {}, baseline: { weeks: [] }, verdict: { state: 'waiting' }, version: 1,
+  });
+
+  it('refuses a space the caller cannot create pages in, or does not see, on a first build and on a retry', async () => {
+    const env = await ready();
+    await env.repo.insertCase(row('acc-1') as never);
+    for (const spaceId of ['10', '777']) {
+      expect(await call(env, 'buildCase', { caseId: 'c-9', epicProjectKey: 'TIDE', spaceId })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    }
+    const plan = await data(env, 'previewCase', { dataset: 'site', period: 'last-90d', areaId: (await data(env, 'getMap', { dataset: 'site', period: 'last-90d' })).areas[0].area.id }).catch(() => undefined);
+    if (plan) expect(await call(env, 'buildCase', { plan, epicProjectKey: 'TIDE', spaceId: '10' })).toMatchObject({ ok: false });
+    expect(env.caseEvents).toHaveLength(0);
+    expect(await call(env, 'buildCase', { caseId: 'c-9', epicProjectKey: 'TIDE', spaceId: '9' })).toMatchObject({ ok: true });
+  });
+
+  it('refuses an epic project the caller cannot create issues in', async () => {
+    const env = await ready();
+    await env.repo.insertCase(row('acc-1') as never);
+    withPermissions(env, [], ['TIDE']);
+    expect(await call(env, 'buildCase', { caseId: 'c-9', epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(env.caseEvents).toHaveLength(0);
+  });
+
+  it('lets only the creator or a Jira admin retry a case', async () => {
+    const env = await ready();
+    await env.repo.insertCase(row('acc-2') as never);
+    withPermissions(env, [], [], false);
+    expect(await call(env, 'buildCase', { caseId: 'c-9', epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    withPermissions(env, [], [], true);
+    expect(await call(env, 'buildCase', { caseId: 'c-9', epicProjectKey: 'TIDE' })).toMatchObject({ ok: true });
   });
 });

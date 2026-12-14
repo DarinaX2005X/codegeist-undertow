@@ -41,8 +41,13 @@ export function doneStatusNames(catalog: StatusCatalog, names: Iterable<string>)
 }
 
 /** Jira writes "2026-03-02T10:15:00.000+0000"; normalise to ISO 8601 UTC with a trailing Z. */
-export function toIsoUtc(s: string): string {
-  const fixed = s.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+export function toIsoUtc(s: string | number): string {
+  // changelog/bulkfetch on real sites (PLAT on unqf) sends `created` as epoch milliseconds, not a string
+  if (typeof s === 'number') {
+    if (!Number.isFinite(s)) throw new Error(`Jira sent a date Undertow cannot read: ${s}`);
+    return new Date(s).toISOString();
+  }
+  const fixed = String(s).replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
   const t = Date.parse(fixed);
   if (Number.isNaN(t)) throw new Error(`Jira sent a date Undertow cannot read: ${s}`);
   return new Date(t).toISOString();

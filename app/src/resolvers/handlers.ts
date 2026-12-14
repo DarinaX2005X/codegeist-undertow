@@ -8,7 +8,7 @@ import { similarIssues } from '../engine/similar';
 import { verdict, verdictFor } from '../engine/verdict';
 import { EngineError, median } from '../engine/util';
 import type { AreaResult, CasePlan, DebtNote, ReworkCase, Settings } from '../engine/types';
-import { isJiraAdmin, listBrowsableProjects, listConfluenceSpaces, projectsNotBrowsable } from '../jira/access';
+import { canCreateIssues, isJiraAdmin, listBrowsableProjects, listConfluenceSpaces, projectsNotBrowsable } from '../jira/access';
 import { JiraRateLimited } from '../jira/client';
 import { previewScope } from '../jira/scope';
 import { startSync } from '../jobs/sync';
@@ -101,6 +101,18 @@ export function makeHandlers(svc: Services): Handlers {
     return connected;
   };
 
+  /** The viewer's own rights decide where a case is written: the epic's project and the Confluence space. */
+  const assertMayWriteTargets = async (epicProjectKey: string, spaceId: string | undefined): Promise<void> => {
+    if (!(await canCreateIssues(svc.jira(), epicProjectKey))) {
+      throw new ApiFailure('FORBIDDEN', `You cannot create issues in ${epicProjectKey}, so the epic cannot be written there as you. Choose another project.`);
+    }
+    if (!spaceId) return;
+    const spaces = await listConfluenceSpaces(svc.confluence());
+    const space = spaces.connected ? spaces.spaces.find((s) => s.id === spaceId) : undefined;
+    if (!space) throw new ApiFailure('FORBIDDEN', 'That Confluence space is not one you can open, so the page cannot be written there as you. Choose another space.');
+    if (!space.canCreate) throw new ApiFailure('FORBIDDEN', `You cannot create pages in the space ${space.key}. Choose another space.`);
+  };
+
   /** A retry of a case already in storage: the consumer resumes from its state (and redoes only the page when `pageError` is set). */
   const retryCase = async (accountId: string, body: Record<string, unknown>) => {
     const id = body.caseId;
@@ -109,6 +121,7 @@ export function makeHandlers(svc: Services): Handlers {
     const c = await svc.repo.getCase(id);
     if (!c) throw new ApiFailure('INVALID_INPUT', 'That case does not exist, or it was removed.');
     await assertMayRead(svc, accountId, c.dataset, await loadDatasetState(svc.kv, c.dataset));
+    if (c.createdBy !== accountId && !(await isJiraAdmin(svc.jira()))) throw new ApiFailure('FORBIDDEN', 'Only the person who built this case, or a Jira administrator, can retry it.');
     const priorId = await svc.kv.get<string>(`casejobid:${id}`);
     const prior = priorId ? await getJob(svc.kv, priorId) : undefined;
     if (prior && (prior.state === 'queued' || prior.state === 'running' || prior.state === 'waiting_rate_limit')) {
@@ -119,6 +132,7 @@ export function makeHandlers(svc: Services): Handlers {
     if (!PROJECT_KEY.test(epicProjectKey) && c.epicKey) epicProjectKey = c.epicKey.slice(0, c.epicKey.lastIndexOf('-'));
     if (!PROJECT_KEY.test(epicProjectKey)) throw new ApiFailure('INVALID_INPUT', 'Choose the Jira project for the epic.');
     const spaceId = typeof body.spaceId === 'string' && body.spaceId.length <= 40 ? body.spaceId : undefined;
+    await assertMayWriteTargets(epicProjectKey, spaceId);
     const jobId = svc.newId();
     const job = await createJob(svc.kv, 'case', c.dataset, svc.now(), jobId);
     await svc.kv.set(`casejobid:${id}`, jobId, 14 * 86_400);
@@ -291,6 +305,7 @@ export function makeHandlers(svc: Services): Handlers {
       if (dataset === 'sample') epicProjectKey = (await sampleSource(svc)).projectKey ?? epicProjectKey;
       if (!PROJECT_KEY.test(epicProjectKey)) throw new ApiFailure('INVALID_INPUT', 'Choose the Jira project for the epic.');
       const spaceId = typeof body.spaceId === 'string' && body.spaceId.length <= 40 ? body.spaceId : undefined;
+      await assertMayWriteTargets(epicProjectKey, spaceId);
 
       // the plan is worked out again here from the stored facts: the client's copy only says which costs and targets were edited
       const a = await mapAccess(svc, accountId, dataset, period);

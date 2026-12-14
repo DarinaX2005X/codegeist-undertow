@@ -1,7 +1,7 @@
 // Confluence for the case page: the same one-door interface as Jira (`JiraClient.request`), bound to a person
 // (`asUser(accountId)`, so authorship and space permissions are theirs) with the app itself as the fallback only when
 // Forge refuses to impersonate. Everything above this file speaks in `PageResult` and `ConfluenceProblem`.
-import { asApp, asUser, assumeTrustedRoute } from '@forge/api';
+import { asUser, assumeTrustedRoute } from '@forge/api';
 import { parseRetryAfter, JiraRateLimited, type JiraClient, type JiraResult } from '../jira/client';
 import { allText, type AdfDoc } from './adf';
 
@@ -47,28 +47,11 @@ function bind(requestConfluence: RequestFn): JiraClient {
 }
 
 /**
- * Confluence as the person who asked. If Forge will not impersonate for Confluence scopes (a thrown error, or 401 on
- * the very first call), the same call is made as the app, which the page then says in its footer; a 403 is never
- * retried as the app, because that would hand out access the person does not have.
+ * Confluence as the person who asked, and only as them: the page is written with their permissions in the space they
+ * chose. There is deliberately no fallback to the app, which would write where the person has no right to.
  */
 export function confluenceAsAccount(accountId: string): JiraClient {
-  const user = bind((asUser(accountId) as unknown as { requestConfluence: RequestFn }).requestConfluence);
-  const app = bind((asApp() as unknown as { requestConfluence: RequestFn }).requestConfluence);
-  let viaApp = false;
-  return {
-    async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<JiraResult<T>> {
-      if (viaApp) return app.request<T>(method, path, body);
-      try {
-        const r = await user.request<T>(method, path, body);
-        if (r.status !== 401) return r;
-      } catch (e) {
-        if (e instanceof JiraRateLimited) throw e;
-        console.warn('Confluence as the user failed, using the app', e instanceof Error ? e.message : e);
-      }
-      viaApp = true;
-      return app.request<T>(method, path, body);
-    },
-  };
+  return bind((asUser(accountId) as unknown as { requestConfluence: RequestFn }).requestConfluence);
 }
 
 interface V2Error {

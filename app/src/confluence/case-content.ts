@@ -6,7 +6,7 @@ import { periodRange } from '../engine/period';
 import type { AreaResult, CaseStory, FeatureTax, Measure, PeriodInfo, Receipt, ReworkCase } from '../engine/types';
 import { fmtHours, fmtPct, weightPhrase } from '../engine/util';
 import { featureSentence, measureBasis, moneyPhrase, weeks, weeksRange } from '../actions/text';
-import { bullets, doc, em, expand, forgeMacro, h, jiraIssuesMacro, link, p, panel, strong, table, text, type AdfDoc, type AdfNode, type Cell, type Inline } from './adf';
+import { bullets, doc, em, expand, forgeMacro, h, jiraIssuesMacro, link, p, panel, strong, table, type AdfDoc, type AdfNode, type Cell, type Inline } from './adf';
 
 export const CASE_LABEL_PREFIX = 'undertow-case-';
 /** The Jira entity property on the epic: which case it belongs to. */
@@ -241,4 +241,3 @@ export function casePage(input: PageInput): { title: string; adf: AdfDoc } {
   return { title: caseTitle(row), adf: doc(...blocks) };
 }
 
-export { text };

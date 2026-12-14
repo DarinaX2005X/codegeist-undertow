@@ -163,7 +163,13 @@ export async function makeEnv(site: FakeSite, now = '2026-03-06T17:30:00.000Z'):
     migrate: async () => undefined,
     jira: () => jira,
     confluence: () => ({
-      request: async <T>() => ({ status: 200, ok: true, data: { results: [{ id: '9', key: 'ENG', name: 'Engineering' }] } as unknown as T }),
+      request: async <T>(_m: string, path: string) => {
+        if (path.startsWith('/wiki/rest/api/space/')) {
+          const key = /space\/(\w+)/.exec(path)?.[1];
+          return { status: 200, ok: true, data: { operations: key === 'RO' ? [{ operation: 'read', targetType: 'space' }] : [{ operation: 'create', targetType: 'page' }] } as unknown as T };
+        }
+        return { status: 200, ok: true, data: { results: [{ id: '9', key: 'ENG', name: 'Engineering' }, { id: '10', key: 'RO', name: 'Read only' }] } as unknown as T };
+      },
     }),
     syncDeps,
     pushCase: async (b) => {
