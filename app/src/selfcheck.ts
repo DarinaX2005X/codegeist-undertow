@@ -6,6 +6,7 @@ import { routes } from './resolvers';
 import { actionHandlers } from './actions';
 import { diffGolden, sampleGolden } from './engine/__fixtures__/golden';
 import golden from './engine/__fixtures__/sample-golden.json';
+import { runOp } from './selfcheckOps';
 
 interface WebTriggerRequest {
   headers?: Record<string, string[] | undefined>;
@@ -30,6 +31,15 @@ export async function selfcheck(request: WebTriggerRequest) {
   const expected = process.env.UNDERTOW_SELFCHECK_KEY;
   const given = request.headers?.[SELFCHECK_HEADER]?.[0];
   if (!expected || given !== expected) return reply(404, { error: 'not found' });
+
+  const q = Object.fromEntries(Object.entries(request.queryParameters ?? {}).map(([k, v]) => [k, v?.[0]]));
+  if (q.op) {
+    try {
+      return reply(200, await runOp(q.op, q));
+    } catch (e) {
+      return reply(400, { error: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   const steps: SelfcheckStep[] = [];
   steps.push(

@@ -29,6 +29,7 @@ import {
   sampleSource,
   viewDataset,
   assertMayRead,
+  deniedProjects,
 } from './dataset';
 import { devPort, seedPort } from './ports';
 import type { Services } from './services';
@@ -396,15 +397,31 @@ export function makeHandlers(svc: Services): Handlers {
     },
 
     async getIssueContext(p, ctx) {
-      requireViewer(ctx.accountId);
+      const accountId = requireViewer(ctx.accountId);
       const key = asObj(p).issueKey;
       if (typeof key !== 'string' || !ISSUE_KEY.test(key)) throw new ApiFailure('INVALID_INPUT', 'That is not an issue key.');
       await svc.migrate();
       const user = await loadSettings(svc.kv);
+      let forbidden: ApiFailure | undefined;
       for (const dataset of ['site', 'sample'] as const) {
         if (dataset === 'sample' && (await sampleSource(svc)).source !== 'jira') continue;
+        // the same gate as the map: the viewer must be able to browse every project the stored numbers cover
+        const state = await loadDatasetState(svc.kv, dataset);
+        try {
+          await assertMayRead(svc, accountId, dataset, state);
+        } catch (e) {
+          if (e instanceof ApiFailure && e.code === 'FORBIDDEN') {
+            forbidden = e;
+            continue;
+          }
+          throw e;
+        }
         const fact = await svc.repo.getFactByKey(dataset, key);
         if (!fact) continue;
+        const issueProject = key.slice(0, key.lastIndexOf('-'));
+        if ((await deniedProjects(svc, accountId, dataset, [...new Set([...state.projectKeys, issueProject])])).includes(issueProject)) {
+          throw new ApiFailure('FORBIDDEN', `You cannot open ${issueProject}, so Undertow shows nothing about ${key}.`);
+        }
         const settings = settingsFor(dataset, user);
         const map = await svc.repo.getSnapshot(dataset, user.defaultPeriod, settingsHash(settings));
         const areaId = fact.areas[0];
@@ -416,9 +433,14 @@ export function makeHandlers(svc: Services): Handlers {
         const typical = others.length ? median(others) : 0;
         const warn = rank > 0 && rank <= 3 && area.leak.hours >= 10 && area.leakShare >= typical * 1.25 && area.leakShare - typical >= 0.03;
         const facts = await svc.repo.loadFacts(dataset);
-        const similar = similarIssues(fact.summary, facts, area.area.id, 3, { settings, excludeKey: key });
+        const candidates = similarIssues(fact.summary, facts, area.area.id, 3, { settings, excludeKey: key });
+        // only issues of projects the viewer may browse
+        const projects = [...new Set(candidates.map((r) => r.issueKey.slice(0, r.issueKey.lastIndexOf('-'))))];
+        const denied = new Set(projects.length ? await deniedProjects(svc, accountId, dataset, [...new Set([...state.projectKeys, issueProject, ...projects])]) : []);
+        const similar = candidates.filter((r) => !denied.has(r.issueKey.slice(0, r.issueKey.lastIndexOf('-'))));
         return { dataset, area: withoutReceipts(area), rank, similar, warn } satisfies IssueContextView;
       }
+      if (forbidden) throw forbidden;
       return { dataset: 'site', rank: 0, similar: [], warn: false } satisfies IssueContextView;
     },
   };

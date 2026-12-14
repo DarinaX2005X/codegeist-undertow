@@ -177,3 +177,57 @@ describe('UI API after a sync of the site', () => {
     expect((await data(env, 'listCases', { dataset: 'site' }))).toHaveLength(1);
   });
 });
+
+describe('getIssueContext access gate', () => {
+  const foreignBug = {
+    id: '40001',
+    key: 'UT1-9',
+    fields: {
+      summary: 'Refund webhook retried after 504 from gateway',
+      issuetype: { name: 'Bug' },
+      status: { name: 'Done', statusCategory: { key: 'done' } },
+      project: { key: 'UT1' },
+      components: [{ name: 'Payments' }],
+      labels: [],
+      created: '2026-01-05T09:00:00.000+0000',
+      resolutiondate: '2026-02-10T09:00:00.000+0000',
+      worklog: { total: 1, worklogs: [{ id: 'fw1', started: '2026-02-05T09:00:00.000+0000', timeSpentSeconds: 20 * 3600, author: { accountId: 'acc-2' } }] },
+    },
+  };
+  async function synced() {
+    const base = site();
+    const env = await makeEnv({ ...base, issues: [...base.issues, foreignBug] });
+    withPermissions(env);
+    await data(env, 'saveSettings', { patch: { projectKeys: ['TIDE'] }, expectedVersion: 1 });
+    await env.pump();
+    return env;
+  }
+
+  it('answers a viewer who can open everything, with the similar bug from the other project', async () => {
+    const env = await synced();
+    const r = await data(env, 'getIssueContext', { issueKey: 'TIDE-2' });
+    expect(r.similar.map((x: { issueKey: string }) => x.issueKey)).toContain('UT1-9');
+  });
+
+  it('refuses a viewer who cannot browse the dataset projects, with no data', async () => {
+    const env = await synced();
+    withPermissions(env, ['TIDE']);
+    expect(await call(env, 'getIssueContext', { issueKey: 'TIDE-2' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+  });
+
+  it('refuses an issue key in a project the viewer cannot browse', async () => {
+    const env = await synced();
+    withPermissions(env, ['UT1']);
+    const r = await call(env, 'getIssueContext', { issueKey: 'UT1-9' });
+    expect(r).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(JSON.stringify(r)).not.toMatch(/Refund webhook/);
+  });
+
+  it('leaves out similar issues of projects the viewer cannot browse', async () => {
+    const env = await synced();
+    withPermissions(env, ['UT1']);
+    const r = await data(env, 'getIssueContext', { issueKey: 'TIDE-2' });
+    expect(r.similar.map((x: { issueKey: string }) => x.issueKey)).not.toContain('UT1-9');
+    expect(JSON.stringify(r)).not.toMatch(/UT1-9/);
+  });
+});

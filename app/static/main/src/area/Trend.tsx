@@ -30,7 +30,7 @@ export function Trend({ weeks, areaName }: { weeks: WeeklyPoint[]; areaName: str
             <span
               key={w.weekStart}
               className="ut-trend__week"
-              style={{ left: `${i * W}%`, width: `${W}%`, height: pct(w.leak), animationDelay: `${Math.min(i * 24, 360)}ms` }}
+              style={{ left: `${i * W}%`, width: `${W}%`, height: pct(w.leak) }}
               title={`Week of ${label(w.weekStart)}: ${fmtH(w.leak)} h lost${feat > 0 ? `, ${fmtH(feat)} of them to slower features` : ''}`}
             >
               {feat > 0 && <span className="ut-trend__feat" style={{ height: `${(feat / Math.max(w.leak, 0.01)) * 100}%` }} />}

@@ -17,8 +17,20 @@
 //   error              every call fails with INTERNAL
 import type { ApiResponse, DevActivity, MapView, Overview, UiApiName, UiData, UiPayload } from '@contract';
 import { computeMap, planCase, verdictFor, EngineError } from '../../../../src/engine';
-import type { IssueFact, Job, MapResult, PeriodKey, ReworkCase } from '../../../../src/engine';
+import type { DatasetId, IssueFact, Job, MapResult, PeriodKey, ReworkCase, Settings } from '../../../../src/engine';
 import { anchorOf, loadSample, loadSampleCases, loadSampleDebtNotes, sampleSettings } from '../../../../src/sample';
+
+/* case-ui's own dev answers (cases/devHarness.ts): the case, settings and first-run calls. Picked up when the file
+   exists, so this harness never breaks while it is being written. */
+interface CaseUiHarness {
+  patchOverview?: (o: Overview) => Overview;
+  answerCaseUi?: (
+    name: UiApiName,
+    payload: unknown,
+    ctx: { sampleFacts: IssueFact[]; siteFacts: IssueFact[]; settings: Settings; now: string; mapOf: (dataset: DatasetId, period: PeriodKey) => ApiResponse<MapView> },
+  ) => ApiResponse<unknown> | undefined;
+}
+const caseUi: CaseUiHarness = Object.values(import.meta.glob<CaseUiHarness>('../cases/devHarness.ts', { eager: true }))[0] ?? {};
 
 export type ForcedState =
   | 'sample' | 'site' | 'not-configured' | 'first-sync' | 'syncing' | 'rate-limited' | 'failed' | 'stale' | 'no-hours' | 'forbidden' | 'loading' | 'error';
@@ -132,9 +144,11 @@ export async function answer<N extends UiApiName>(name: N, payload: UiPayload<N>
 }
 
 function route(s: ForcedState, name: UiApiName, payload: unknown): ApiResponse<unknown> {
+  const mine = caseUi.answerCaseUi?.(name, payload, { sampleFacts, siteFacts, settings, now, mapOf: (d, p) => getMap(s, { dataset: d, period: p }) });
+  if (mine) return mine;
   switch (name) {
     case 'getOverview':
-      return ok(overview(s));
+      return ok(caseUi.patchOverview ? caseUi.patchOverview(overview(s)) : overview(s));
     case 'getMap':
       return getMap(s, payload as UiPayload<'getMap'>);
     case 'getArea':

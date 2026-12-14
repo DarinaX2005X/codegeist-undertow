@@ -53,7 +53,6 @@
 .ut-trend__week {
   position: absolute; top: 0; display: flex; flex-direction: column; justify-content: flex-end;
   background: var(--sea-4); border-left: 2px solid var(--sea-0); border-right: 2px solid var(--sea-0);
-  transform-origin: top; animation: ut-sinkin var(--d-sink) var(--ease-settle) backwards;
   transition: background-color var(--d-hover) var(--ease-out);
 }
 .ut-trend__week:hover { background: var(--sea-5); }
@@ -116,7 +115,4 @@
   .ut-notes li { grid-template-columns: 56px minmax(0, 1fr); }
   .ut-cases__row { grid-template-columns: 44px minmax(0, 1fr); }
   .ut-cases__row .ut-btn { grid-column: 2; justify-self: start; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ut-trend__week { animation: none; }
 }
