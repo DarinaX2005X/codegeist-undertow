@@ -53,6 +53,7 @@ export async function write<T>(pace: Pace, fn: () => Promise<T>): Promise<T> {
 
 /** Jira refusals in words a person can act on. */
 export function explain(e: unknown, doing: string): CaseStepError {
+  if (e instanceof JiraRateLimited || e instanceof Deferred) throw e;
   if (e instanceof CaseStepError) return e;
   if (e instanceof JiraHttpError) {
     if (e.status === 401 || e.status === 403) {

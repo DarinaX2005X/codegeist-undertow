@@ -1,5 +1,5 @@
-// Queue consumers and the weekly trigger. sync and weekly are real (jobs/sync.ts, jobs/weekly.ts); seed and caseJob
-// are stubs that apply migrations and log until the seed and case builders replace them in their own files.
+// Queue consumers and the weekly trigger. sync, weekly and caseJob are real (jobs/sync.ts, jobs/weekly.ts,
+// jobs/case.ts); seed is a stub that applies migrations and logs until the seed builder replaces it.
 import { Queue, type AsyncEvent } from '@forge/events';
 import { applyMigrations } from '../storage/migrations';
 
@@ -21,7 +21,4 @@ export async function seed(event: AsyncEvent): Promise<void> {
   console.log('seed event (stub)', event.jobId);
 }
 
-export async function caseJob(event: AsyncEvent): Promise<void> {
-  await applyMigrations();
-  console.log('case event (stub)', event.jobId);
-}
+export { caseJob, retryStoppedCase } from './case';
