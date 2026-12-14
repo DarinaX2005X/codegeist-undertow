@@ -8,6 +8,8 @@ import { forgeKv, type Kv } from '../storage/kvs';
 import { applyMigrations } from '../storage/migrations';
 import { Repo } from '../storage/repo';
 import { forgeSql } from '../storage/sql';
+import { retryStoppedCase } from '../jobs/case';
+import type { RetryOptions } from '../jobs/case-run';
 import { forgeSyncDeps, type SyncDeps } from '../jobs/sync';
 
 export interface Services {
@@ -21,6 +23,8 @@ export interface Services {
   confluence(): JiraClient;
   syncDeps: SyncDeps;
   pushCase(body: CaseEventBody): Promise<void>;
+  /** Starts a new job for a stopped case (the case builder owns the step machine). */
+  retryCase(o: RetryOptions): Promise<{ jobId: string; caseId: string }>;
 }
 
 export const CASE_QUEUE_KEY = 'undertow-case';
@@ -40,6 +44,7 @@ export function forgeServices(): Services {
     pushCase: async (body) => {
       await caseQueue.push({ body });
     },
+    retryCase: retryStoppedCase,
   };
 }
 

@@ -245,13 +245,16 @@ export interface BulkResult {
 }
 
 export async function bulkCreate(jira: JiraClient, payloads: readonly unknown[]): Promise<BulkResult> {
-  const r = await jira.request<{ issues?: { id?: string; key?: string }[]; errors?: { failedElementNumber?: number | null; elementErrors?: { errorMessages?: string[]; errors?: Record<string, string> } }[]; errorMessages?: string[]; errors?: Record<string, string> }>('POST', '/rest/api/3/issue/bulk', { issueUpdates: payloads });
+  type ElementError = { failedElementNumber?: number | null; elementErrors?: { errorMessages?: string[]; errors?: Record<string, string> } };
+  // `errors` is a list of element errors on a partial success, and a field-to-message map when the whole request is refused
+  const r = await jira.request<{ issues?: { id?: string; key?: string }[]; errors?: ElementError[] | Record<string, string>; errorMessages?: string[] }>('POST', '/rest/api/3/issue/bulk', { issueUpdates: payloads });
+  const elementErrors: ElementError[] = Array.isArray(r.data.errors) ? r.data.errors : [];
   if (!r.ok && r.status !== 201) {
-    const detail = [...(r.data.errorMessages ?? []), ...Object.values(r.data.errors ?? {})].join('; ');
+    const detail = [...(r.data.errorMessages ?? []), ...(Array.isArray(r.data.errors) ? [] : Object.values(r.data.errors ?? {}))].join('; ');
     if (r.status === 401 || r.status === 403) throw new SeedFailure('FORBIDDEN', 'Jira did not let Undertow create issues as you in the sample project.');
     throw new JiraHttpError(r.status, 'Creating the sample issues', detail);
   }
-  const failed = (r.data.errors ?? []).map((e) => ({
+  const failed = elementErrors.map((e) => ({
     index: e.failedElementNumber ?? -1,
     message: [...(e.elementErrors?.errorMessages ?? []), ...Object.values(e.elementErrors?.errors ?? {})].join('; ') || 'Jira refused the issue',
   }));

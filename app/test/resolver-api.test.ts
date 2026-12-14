@@ -266,7 +266,7 @@ describe('previewScope and the case retry', () => {
     expect(env.caseEvents[0]).toMatchObject({ caseId: 'c-1', spaceId: '9', epicProjectKey: 'TIDE' });
     expect(await env.repo.listCases('site')).toHaveLength(1);
     await env.kv.set('job:' + again.job.jobId, { ...again.job, state: 'done' });
-    await env.repo.updateCase({ ...row, pageError: undefined } as never, 1);
+    await env.repo.updateCase({ ...row, pageId: 'p-1', pageError: undefined } as never, 1);
     expect(await call(env, 'buildCase', { caseId: 'c-1', epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
   });
 });

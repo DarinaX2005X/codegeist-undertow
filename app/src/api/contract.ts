@@ -131,7 +131,7 @@ export interface UiApi {
   listSpaces: [void, SpaceInfo[]];
   previewCase: [{ dataset: DatasetId; period: PeriodKey; areaId: string; overrides?: CaseOverrides }, CasePlan];
   /** With `caseId`: re-enqueue the case consumer for that existing case (a retry); no new row is created. */
-  buildCase: [{ plan: CasePlan; epicProjectKey: string; spaceId?: string; caseId?: string }, { caseId: string; job: Job }];
+  buildCase: [{ plan: CasePlan; epicProjectKey: string; spaceId?: string; caseId?: string; withPage?: boolean }, { caseId: string; job: Job }];
   previewScope: [{ projectKeys: string[]; lookbackDays: number }, ScopePreview];
   getCase: [{ caseId: string }, ReworkCase];
   listCases: [{ dataset: DatasetId }, ReworkCase[]];

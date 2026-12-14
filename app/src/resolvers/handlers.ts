@@ -127,21 +127,21 @@ export function makeHandlers(svc: Services): Handlers {
     if (prior && (prior.state === 'queued' || prior.state === 'running' || prior.state === 'waiting_rate_limit')) {
       throw new ApiFailure('JOB_RUNNING', 'This case is still being built.');
     }
-    if (c.state === 'done' && !c.pageError) throw new ApiFailure('INVALID_INPUT', 'This case is finished; there is nothing to retry.');
     let epicProjectKey = typeof body.epicProjectKey === 'string' ? body.epicProjectKey.trim().toUpperCase() : '';
     if (!PROJECT_KEY.test(epicProjectKey) && c.epicKey) epicProjectKey = c.epicKey.slice(0, c.epicKey.lastIndexOf('-'));
     if (!PROJECT_KEY.test(epicProjectKey)) throw new ApiFailure('INVALID_INPUT', 'Choose the Jira project for the epic.');
     const spaceId = typeof body.spaceId === 'string' && body.spaceId.length <= 40 ? body.spaceId : undefined;
     await assertMayWriteTargets(epicProjectKey, spaceId);
-    const jobId = svc.newId();
-    const job = await createJob(svc.kv, 'case', c.dataset, svc.now(), jobId);
-    await svc.kv.set(`casejobid:${id}`, jobId, 14 * 86_400);
+    let started: { jobId: string; caseId: string };
     try {
-      await svc.pushCase({ jobId, caseId: id, dataset: c.dataset, accountId, epicProjectKey, ...(spaceId ? { spaceId } : {}) });
+      started = await svc.retryCase({ caseId: id, accountId, epicProjectKey, ...(spaceId ? { spaceId } : {}), ...(body.withPage === true ? { withPage: true } : {}) });
     } catch (e) {
-      await patchJob(svc.kv, jobId, { state: 'failed', error: { code: 'INTERNAL', message: 'Undertow could not restart the case. Try again.' } });
+      if (e instanceof Error && e.name === 'CaseStepError') throw new ApiFailure(/still being built/.test(e.message) ? 'JOB_RUNNING' : 'INVALID_INPUT', e.message);
       throw e;
     }
+    const job = await getJob(svc.kv, started.jobId);
+    if (!job) throw new ApiFailure('INTERNAL', 'The retry started but its job record is missing. Reload the page.');
+    await svc.kv.set(`casejobid:${id}`, started.jobId, 14 * 86_400);
     return { caseId: id, job };
   };
 

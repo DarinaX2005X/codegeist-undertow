@@ -207,6 +207,12 @@ export interface ReworkCase {
   reworkDoneAt?: string;
   /** Hours logged on the epic and its stories, refreshed by sync. */
   actualCostHours?: number;
+  /** Why the build stopped when state is 'failed' (readable, no internals). */
+  buildError?: string;
+  /** The step a retry resumes from after a failure. */
+  resumeFrom?: CaseState;
+  /** Built by create_rework_epic: epic and stories only, no Confluence page. */
+  epicOnly?: boolean;
   verdict: Verdict;
   version: number;
 }

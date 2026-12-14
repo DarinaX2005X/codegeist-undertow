@@ -114,7 +114,10 @@ export function makeHandlers(deps: ActionDeps): Handlers {
     return [...stored, ...bundled].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.noteId < b.noteId ? -1 : 1));
   }
 
-  const verdictWord = (v: Verdict): string =>
+  /** Why a case stopped: the build error of the case consumer, else the page error. */
+  const failureOf = (c: ReworkCase): string | undefined => (c as ReworkCase & { buildError?: string }).buildError ?? c.pageError;
+
+  const verdictWord =(v: Verdict): string =>
     ({
       waiting: 'waiting for the rework to be done',
       measuring: `measuring, week ${v.weeksAfter} of ${v.windowWeeks}`,
@@ -395,7 +398,9 @@ export function makeHandlers(deps: ActionDeps): Handlers {
       sentence = `${lead}, ${areaFilter ? `no rework case has been built for ${areaFilter.name} yet` : 'no rework case has been built yet'}. Undertow can build one for an area that leaks more than a typical area.`;
     } else {
       const head = shown.length === 1 ? '' : `${lead}, ${cases.length} rework ${cases.length === 1 ? 'case' : 'cases'}${cases.length > shown.length ? `, the newest ${shown.length} shown` : ''}. `;
-      const each = shown.map((c) => `${c.epicKey ? `${c.epicKey}: ` : ''}${c.verdict.sentence}`).join(' ');
+      const each = shown
+        .map((c) => `${c.epicKey ? `${c.epicKey}: ` : ''}${c.state === 'failed' ? `Building this case stopped: ${failureOf(c) ?? 'no reason was recorded'}. ` : ''}${c.verdict.sentence}`)
+        .join(' ');
       sentence = shown.length === 1 ? `${lead}, ${each}` : `${head}${each}`;
       sentence += ' The comparison correlates with the rework; Undertow cannot show the rework was the cause.';
     }
@@ -584,7 +589,7 @@ export function makeHandlers(deps: ActionDeps): Handlers {
     let errorOut: ActionResult<never>['error'];
     if (c.state === 'failed') {
       ok = false;
-      errorOut = { code: 'INTERNAL', message: c.pageError ?? 'The case could not be built. Open it in Undertow to retry.' };
+      errorOut = { code: 'INTERNAL', message: failureOf(c) ?? 'The case could not be built. Open it in Undertow to retry.' };
       sentence = `Building the case for ${name} stopped: ${errorOut.message}${c.epicKey ? ` The epic ${c.epicKey} exists.` : ''}`;
     } else if (c.state === 'done' || c.state === 'epic_updated' || (!withPage && c.state === 'stories_created')) {
       const made = [c.epicKey ? `epic ${c.epicKey}` : 'the epic', ...(withPage ? [c.pageUrl ? 'a Confluence page' : ''] : [])].filter(Boolean);

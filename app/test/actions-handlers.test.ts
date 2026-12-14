@@ -375,6 +375,19 @@ describe('build_case and create_rework_epic', () => {
     expect(f.error?.message).toContain('not letting this account create issues');
   });
 
+  it('reports buildError ahead of pageError for a failed case, in build_case and in check_payoff', async () => {
+    const patch = { state: 'failed', buildError: 'Jira refused the stories: no Story type in TIDE.', pageError: 'older page error' } as Partial<ReworkCase>;
+    const r = rig(ready(), () => patch);
+    const res = await h(r).build_case({ area: 'payments', ...ME });
+    expect(res.ok).toBe(false);
+    expect(res.error?.message).toBe('Jira refused the stories: no Story type in TIDE.');
+    expect(res.summary).toContain('no Story type in TIDE');
+    expect(res.summary).not.toContain('older page error');
+    r.cases = r.cases.map((c) => ({ ...c, ...patch }));
+    const pay = await h(r).check_payoff({ area: 'payments', ...ME });
+    expect(pay.summary).toContain('Building this case stopped: Jira refused the stories');
+  });
+
   it('create_rework_epic asks the consumer for the epic alone and needs no Confluence space', async () => {
     const r = rig(sampleBundle({ sampleProjectKey: 'TIDE' }));
     const res = await h(r).create_rework_epic({ area: 'payments', ...ME });

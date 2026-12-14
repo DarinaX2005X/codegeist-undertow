@@ -132,8 +132,10 @@ export function Sounding({
 
   const geo = useMemo(() => {
     const n = Math.max(areas.length, 1);
-    const land = mini ? 12 : down ? 116 : 70; // the band above the surface (names)
     const scaleGutter = mini ? 0 : 48; // open water at the far edge, carrying the depth scale
+    // narrow columns (many areas in a Jira-width frame): names stand on two tiers, each twice a column wide
+    const stagger = !mini && !down && width > 0 && (width - scaleGutter) / n < 118;
+    const land = mini ? 12 : down ? 116 : stagger ? 112 : 70; // the band above the surface (names)
     const along = down ? Math.max(height ?? 0, n * 60 + 48) : width; // length of the surface
     const across = down ? width : height ?? (mini ? 64 : 400); // surface + depth
     const groundMin = mini ? 8 : down ? 108 : 44; // ground kept under the deepest floor for the figure (on its side: room for "260.9 h" at figure l)
@@ -147,7 +149,7 @@ export function Sounding({
     const ridge = mini ? 3 : 12;
     const gap = Math.min(mini ? 3 : 14, col * 0.1);
     const slope = Math.min(mini ? 2 : 12, col * 0.1);
-    return { n, land, along, across, depthRoom, step, scaleMax, dpx, col, ridge, gap, slope, usable, scaleGutter };
+    return { n, land, along, across, depthRoom, step, scaleMax, dpx, col, ridge, gap, slope, usable, scaleGutter, stagger };
   }, [areas, width, height, mini, down]);
 
   // point in section space: u along the surface, v depth below it
@@ -348,6 +350,8 @@ export function Sounding({
                 key={a.id}
                 className="ut-sounding__col"
                 style={style}
+                data-tier={geo.stagger ? (i % 2 ? 'high' : 'low') : undefined}
+                data-edge={geo.stagger ? (i === 0 ? 'start' : i === areas.length - 1 ? 'end' : undefined) : undefined}
                 aria-pressed={a.id === selectedId}
                 onMouseEnter={() => setHover(a.id)}
                 onMouseLeave={() => setHover((h) => (h === a.id ? null : h))}

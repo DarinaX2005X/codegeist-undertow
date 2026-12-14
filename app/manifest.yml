@@ -305,9 +305,12 @@ permissions:
       allowImpersonation: true
     manage:jira-project: {}
     manage:jira-configuration: {}
-    read:page:confluence: {}
-    write:page:confluence: {}
-    read:space:confluence: {}
+    read:page:confluence:
+      allowImpersonation: true
+    write:page:confluence:
+      allowImpersonation: true
+    read:space:confluence:
+      allowImpersonation: true
     delete:page:confluence: {}
     read:graph:issue:jira: {}
     read:graph:user:atlassian: {}

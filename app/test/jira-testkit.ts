@@ -5,6 +5,7 @@ import { JiraRateLimited, type JiraClient, type JiraResult } from '../src/jira/c
 import type { JiraIssue, JiraWorklog } from '../src/jira/types';
 import { MIGRATIONS } from '../src/storage/migrations';
 import { memoryKv } from '../src/storage/kvs';
+import { createJob } from '../src/storage/jobstate';
 import { Repo } from '../src/storage/repo';
 import type { SqlPort } from '../src/storage/sql';
 import type { SyncDeps } from '../src/jobs/sync';
@@ -174,6 +175,18 @@ export async function makeEnv(site: FakeSite, now = '2026-03-06T17:30:00.000Z'):
     syncDeps,
     pushCase: async (b) => {
       caseEvents.push(b);
+    },
+    retryCase: async (o) => {
+      const row = await repo.getCase(o.caseId);
+      if (row?.state === 'done' && row.pageId) {
+        const e = new Error('Nothing is left to retry: the case is complete.');
+        e.name = 'CaseStepError';
+        throw e;
+      }
+      const jobId = `retry-${++n}`;
+      await createJob(kv, 'case', row?.dataset ?? 'site', env.clock.now, jobId);
+      caseEvents.push({ jobId, caseId: o.caseId, dataset: row?.dataset ?? 'site', accountId: o.accountId, epicProjectKey: o.epicProjectKey ?? '', ...(o.spaceId ? { spaceId: o.spaceId } : {}) });
+      return { jobId, caseId: o.caseId };
     },
   };
   const env: TestEnv = {
