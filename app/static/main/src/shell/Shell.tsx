@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { router } from '@forge/bridge';
-import { Button, IconAlert, IconSettings, Logo, Notice, PeriodPicker, Segmented, Sounding } from '@kit';
+import { Button, IconSettings, Logo, PeriodPicker, Segmented, Sounding } from '@kit';
 import type { IssueKeyLink } from '@kit';
 import type { Overview } from '@contract';
 import type { DatasetId, PeriodKey } from '@engine-types';
@@ -44,11 +44,16 @@ export function App() {
   if (ov.status === 'error')
     return (
       <Frame>
-        <div className="ut-shell__problem">
-          <Notice tone="problem" icon={<IconAlert />} title="Undertow could not open" action={<Button onClick={() => ov.reload()}>Try again</Button>}>
-            {ov.error.message}
-          </Notice>
-        </div>
+        <main className="ut-page">
+          <section className="ut-shell__problem">
+            <h1 className="ut-display">Undertow could not open</h1>
+            <p className="ut-lead-text">{ov.error.message} Your settings and maps are safe.</p>
+            <Button variant="secondary" onClick={() => ov.reload()}>Try again</Button>
+          </section>
+          <div className="ut-shell__opening">
+            <Sounding areas={[]} orientation="across" state="empty" height={220} empty={null} />
+          </div>
+        </main>
       </Frame>
     );
   return <Routed hist={hist} loc={loc} overview={ov.data} refresh={() => ov.reload(true)} now={now} />;
@@ -174,7 +179,7 @@ function Opening() {
   return (
     <Frame>
       <div className="ut-shell__opening">
-        <Sounding areas={[]} state="loading" stage="Opening Undertow" height={260} />
+        <Sounding areas={[]} orientation="across" state="loading" stage="Opening Undertow" height={220} />
       </div>
     </Frame>
   );

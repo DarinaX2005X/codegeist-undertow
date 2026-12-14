@@ -87,7 +87,7 @@ export function Receipts({
 }
 
 /* Feature tax: an ordinary feature here against the product median, on one scale. */
-export function FeatureTax({ area, productMedian }: { area: Area; productMedian: number }) {
+export function FeatureTax({ area, productMedian, keyLink }: { area: Area; productMedian: number; keyLink?: (key: string) => IssueKeyLink }) {
   const max = Math.max(area.featureMedianHours, productMedian, ...area.features.map((f) => f.hours));
   const pct = (h: number) => `${(h / max) * 100}%`;
   return (
@@ -116,7 +116,7 @@ export function FeatureTax({ area, productMedian }: { area: Area; productMedian:
       <ul className="ut-tax__features">
         {area.features.map((f) => (
           <li key={f.key}>
-            <IssueKey k={f.key} />
+            <IssueKey k={f.key} {...keyLink?.(f.key)} />
             <span className="ut-tax__fsum">{f.summary}</span>
             <BasisMark basis={f.basis} />
             <span className="ut-fig-s">{fmtHours(f.hours)} h</span>

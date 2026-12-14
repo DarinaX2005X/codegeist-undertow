@@ -74,12 +74,15 @@ const issue = (r: Receipt, kind: LossKind): LossIssue => ({
 
 /** The issues of a measure as kit rows, kind by the part they were counted in. */
 export function issuesOf(a: AreaResult): LossIssue[] {
+  // a receipt that adds nothing (a feature of an unclear feature tax) is not a stratum of the leak
   return [
     ...a.unplanned.bugs.receipts.map((r) => issue(r, 'bug')),
     ...a.unplanned.incidents.receipts.map((r) => issue(r, 'incident')),
     ...a.unplanned.reopened.receipts.map((r) => issue(r, 'reopened')),
     ...a.featureTax.excess.receipts.map((r) => issue(r, 'feature')),
-  ].sort((x, y) => y.hours - x.hours);
+  ]
+    .filter((i) => i.hours > 0)
+    .sort((x, y) => y.hours - x.hours);
 }
 
 /** `previousHours`: the area's leak in the previous period, 0 when it had none, null when that period is not known. */

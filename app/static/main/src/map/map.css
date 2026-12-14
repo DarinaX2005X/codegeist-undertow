@@ -1,6 +1,10 @@
 /* The map. Values only from kit/src/tokens.css. */
 
-.ut-map__lead { display: flex; flex-direction: column; align-items: flex-start; }
+.ut-map__lead { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: var(--s-7); align-items: start; }
+.ut-map__say { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+/* the survey's title block: quiet, aligned with the statement, standing in the sky over the section's open water */
+.ut-map__total { padding: var(--s-4) 0 0 var(--s-5); border-left: 1px solid var(--rule); margin-top: var(--s-2); }
+.ut-map__total .ut-figure__caption { font: var(--t-small); color: var(--text-2); }
 .ut-map__statement { max-width: 21em; text-wrap: balance; }
 .ut-map__sub { margin: var(--s-4) 0 0; font: var(--t-lead); color: var(--text-2); max-width: 62ch; text-wrap: pretty; }
 .ut-map__sample { display: flex; align-items: flex-start; gap: var(--s-2); margin: var(--s-3) 0 0; font: var(--t-small); color: var(--text-2); max-width: 72ch; }
@@ -35,6 +39,8 @@
 .ut-map__stateproblem { max-width: calc(760px + 2 * var(--gutter)); }
 
 @container (max-width: 900px) {
+  .ut-map__lead { grid-template-columns: 1fr; gap: var(--s-5); }
+  .ut-map__total { border-left: 0; border-top: 1px solid var(--rule); padding: var(--s-4) 0 0; margin: 0; }
   .ut-map__below { grid-template-columns: 1fr; margin-top: -24px; gap: var(--s-6); }
   .ut-map__top { padding-top: 0; }
 }

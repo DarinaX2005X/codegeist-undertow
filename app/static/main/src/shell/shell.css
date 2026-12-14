@@ -18,7 +18,8 @@ body { background: var(--field); }
 .ut-shell__tools { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 
 .ut-shell__opening { padding-top: var(--s-7); }
-.ut-shell__problem { padding: 0 var(--gutter); max-width: calc(var(--reading-max) + 2 * var(--gutter)); }
+.ut-shell__problem { padding: 0 var(--gutter); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-4); }
+.ut-lead-text { margin: 0; font: var(--t-lead); color: var(--text-2); max-width: 62ch; }
 .ut-shell__missing { padding: var(--s-7) var(--gutter); display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start; }
 .ut-shell__missing .ut-body { max-width: var(--reading-max); }
 

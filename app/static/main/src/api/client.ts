@@ -23,10 +23,3 @@ export async function api<N extends UiApiName>(
   }
   return call(name, ...payload);
 }
-
-/** Unwraps an answer or throws it as an ApiFailure, for code that wants try/catch. */
-export class ApiFailure extends Error {
-  constructor(public readonly error: Extract<ApiResponse<unknown>, { ok: false }>['error']) {
-    super(error.message);
-  }
-}

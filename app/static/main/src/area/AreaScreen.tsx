@@ -19,6 +19,7 @@ import { previousPeriod } from '../shell/periods';
 import { ReceiptsSheet } from './ReceiptsSheet';
 import type { ReceiptsRequest } from './ReceiptsSheet';
 import { Trend } from './Trend';
+import { AreaTrench } from './AreaTrench';
 import './area.css';
 
 export function AreaScreen({ areaId }: { areaId: string }) {
@@ -131,40 +132,30 @@ function AreaBody({ a, map, prevHours, prevLabel }: { a: AreaView; map: MapResul
         <div className="ut-area__main">
           <section className="ut-area__section" aria-labelledby="ut-made">
             <h2 className="ut-heading" id="ut-made">What the {fmtWhole(a.leak.hours)} hours are made of</h2>
-            <ul className="ut-ledger">
-              {KIND_ROWS.map((k) => {
-                const h = kit.byKind[k.kind];
-                const n = kit.issues.filter((i) => i.kind === k.kind).length;
-                const taxNote = k.kind === 'feature' ? featureRowNote(a) : `${n} ${n === 1 ? 'issue' : 'issues'}`;
-                return (
-                  <li key={k.kind}>
-                    <button
-                      className="ut-ledger__row"
-                      disabled={h <= 0}
-                      onClick={open({ title: `${k.label} ${where} ${phrase}`, hours: h, kinds: [k.kind], note: k.kind === 'feature' ? 'Each feature counts the hours it took beyond a typical feature elsewhere in the product.' : undefined })}
-                      aria-label={`${k.label}: ${fmtH(h)} hours. Open the issues`}
-                    >
-                      <span className="ut-ledger__icon">{k.icon}</span>
-                      <span className="ut-ledger__what">
-                        <span className="ut-body">{k.label}</span>
-                        <span className="ut-small">{taxNote}</span>
-                      </span>
-                      <span className="ut-fig-m ut-ledger__h">
-                        {fmtH(h)}
-                        <span className="ut-figure__unit"> h</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-              <li className="ut-ledger__total">
-                <span className="ut-label">Lost {phrase}</span>
-                <span className="ut-fig-m">
-                  {fmtH(r1(u + f))}
-                  <span className="ut-figure__unit"> h</span>
-                </span>
-              </li>
-            </ul>
+            {a.leak.hours > 0 ? (
+              <AreaTrench
+                area={kit}
+                depth={Math.round(150 + 210 * (a.leak.hours / Math.max(a.leak.hours, ...(map?.areas.map((x) => x.leak.hours) ?? [0]))))}
+                totalLabel={`lost ${phrase}`}
+                layers={KIND_ROWS.map((k) => {
+                  const n = kit.issues.filter((i) => i.kind === k.kind).length;
+                  return { ...k, note: k.kind === 'feature' ? featureRowNote(a) : `${n} ${n === 1 ? 'issue' : 'issues'}` };
+                })}
+                onOpen={(kind) => {
+                  const k = KIND_ROWS.find((x) => x.kind === kind)!;
+                  setReceipts({
+                    area: kit,
+                    title: `${k.label} ${where} ${phrase}`,
+                    hours: kit.byKind[kind],
+                    kinds: [kind],
+                    note: kind === 'feature' ? 'Each feature counts the hours it took beyond a typical feature elsewhere in the product.' : undefined,
+                  });
+                }}
+              />
+            ) : (
+              <p className="ut-body ut-quiet">Nothing {where} was lost to bugs, incidents, reopened work or slower features {phrase}.</p>
+            )}
+            {a.leak.hours > 0 && <p className="ut-small ut-area__absent">{absentWords(kit, a)}</p>}
             {a.invested.hours > 0 && (
               <button
                 className="ut-area__invested"
@@ -195,9 +186,15 @@ function AreaBody({ a, map, prevHours, prevLabel }: { a: AreaView; map: MapResul
 
           <section className="ut-area__section" aria-labelledby="ut-tax">
             <h2 className="ut-heading" id="ut-tax">Feature tax</h2>
-            <p className="ut-body ut-area__prose">{taxSentence(a.featureTax, a.area.name)}</p>
-            {a.featureTax.status === 'clear' && a.featureTax.medianHoursRest !== undefined && kit.features.length > 0 && (
-              <FeatureTax area={kit} productMedian={a.featureTax.medianHoursRest} />
+            {a.featureTax.status === 'clear' && a.featureTax.medianHoursRest !== undefined && kit.features.length > 0 ? (
+              <>
+                <p className="ut-body ut-area__prose">
+                  Likely between {a.featureTax.low?.toFixed(1)} and {a.featureTax.high?.toFixed(1)} times, from {a.featureTax.n} features finished {phrase}. Each feature that ran long counts only the hours beyond a typical feature elsewhere, {fmtH(a.featureTax.medianHoursRest)} h{a.featureTax.perPoint ? ' per story point' : ''}.
+                </p>
+                <FeatureTax area={kit} productMedian={a.featureTax.medianHoursRest} keyLink={s.issueLink} />
+              </>
+            ) : (
+              <p className="ut-body ut-area__prose">{taxSentence(a.featureTax, a.area.name)}</p>
             )}
           </section>
 
@@ -226,12 +223,15 @@ function AreaBody({ a, map, prevHours, prevLabel }: { a: AreaView; map: MapResul
                     </span>
                     <span className="ut-notes__text">
                       <span className="ut-body">{n.note}</span>
-                      <span className="ut-small">
+                      <span className="ut-small ut-notes__meta">
                         {dateText(n.createdAt)}, logged {n.source === 'mcp' ? 'from a coding assistant' : n.source === 'rovo' ? 'in Rovo' : 'in Undertow'}
-                        {n.issueKey ? ' on ' : ''}
+                        {n.issueKey && (
+                          <>
+                            {' '}about <IssueKey k={n.issueKey} {...s.issueLink(n.issueKey)} />
+                          </>
+                        )}
                       </span>
                     </span>
-                    {n.issueKey && <IssueKey k={n.issueKey} {...s.issueLink(n.issueKey)} />}
                   </li>
                 ))}
               </ul>
@@ -266,6 +266,18 @@ function rankSentence(ranked: MapResult['areas'], i: number): string {
 }
 
 const ordinal = (n: number) => ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][n - 1] ?? `Number ${n}`;
+
+/** The kinds that cost nothing here, said once under the trench, so a missing layer is not a mystery. */
+function absentWords(kit: Area, a: AreaView): string {
+  const none: string[] = [];
+  if (kit.byKind.bug <= 0) none.push('bugs');
+  if (kit.byKind.incident <= 0) none.push('incidents');
+  if (kit.byKind.reopened <= 0) none.push('reopened work');
+  const parts: string[] = [];
+  if (none.length) parts.push(`No hours went to ${none.length > 1 ? `${none.slice(0, -1).join(', ')} or ${none[none.length - 1]}` : none[0]} in this period.`);
+  if (kit.byKind.feature <= 0) parts.push(`Slower features add nothing here: ${featureRowNote(a).replace('not counted: ', '')}.`);
+  return parts.join(' ');
+}
 
 function featureRowNote(a: AreaView): string {
   const t = a.featureTax;
@@ -313,6 +325,18 @@ function paybackWords(p: CasePlan): string {
   return `The rework costs about ${fmtWhole(p.costHours)} hours and pays back in about ${r(w.mid)} weeks${range}.`;
 }
 
+/** "label:currency" → Currency, "issues labelled currency"; the remainder → "Everything else". */
+function clusterName(key: string): { name: string; why: string } {
+  if (key === 'remainder') return { name: 'Everything else', why: 'that share no theme' };
+  const i = key.indexOf(':');
+  const kind = i > 0 ? key.slice(0, i) : '';
+  const value = i > 0 ? key.slice(i + 1) : key;
+  const name = value.charAt(0).toUpperCase() + value.slice(1);
+  if (kind === 'label') return { name, why: `labelled “${value}”` };
+  if (kind === 'component') return { name, why: `in the component ${value}` };
+  return { name, why: `that mention “${value}”` };
+}
+
 function Clusters({ plan, kit, onOpen }: { plan: CasePlan; kit: Area; onOpen: (r: ReceiptsRequest) => void }) {
   const kindOf = (r: Receipt): LossKind => (r.kind === 'bug' ? 'bug' : r.kind === 'incident' ? 'incident' : 'reopened');
   const max = Math.max(...plan.stories.map((st) => st.receipts.reduce((t, r) => t + r.contribution, 0)), 0.1);
@@ -327,8 +351,10 @@ function Clusters({ plan, kit, onOpen }: { plan: CasePlan; kit: Area; onOpen: (r
           <li key={st.clusterKey}>
             <button className="ut-clusters__row" onClick={() => onOpen({ title: st.title, hours, area: view, kinds: ['bug', 'incident', 'reopened'] })}>
               <span className="ut-clusters__what">
-                <span className="ut-body">{st.clusterKey === 'remainder' ? 'Remaining hot spots' : st.clusterKey}</span>
-                <span className="ut-small">{st.receipts.length} {st.receipts.length === 1 ? 'issue' : 'issues'}</span>
+                <span className="ut-body">{clusterName(st.clusterKey).name}</span>
+                <span className="ut-small">
+                  {st.receipts.length} {st.receipts.length === 1 ? 'issue' : 'issues'} {clusterName(st.clusterKey).why}
+                </span>
               </span>
               <span className="ut-clusters__bar" aria-hidden>
                 <span style={{ width: `${(hours / max) * 100}%` }} />
@@ -386,6 +412,13 @@ const VERDICT_WORD: Record<ReworkCase['verdict']['state'], string> = {
   no_improvement: 'No improvement',
 };
 
+/** The verdict's sentence without the state word the label above it already says ("Not clear yet: after…" → "After…"). */
+function withoutLead(sentence: string, word: string): string {
+  if (!sentence.toLowerCase().startsWith(`${word.toLowerCase()}:`)) return sentence;
+  const rest = sentence.slice(word.length + 1).trim();
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 /* The case's own trench in small: the dotted tide is the leak share before the rework, the floor the share after it.
    Paid off, the seabed has risen; still waiting or measuring, there is only the tide and the surface. */
 function CaseMark({ v }: { v: ReworkCase['verdict'] }) {
@@ -412,9 +445,9 @@ function CaseRow({ c }: { c: ReworkCase }) {
       <span className="ut-cases__what">
         <span className="ut-label">
           {VERDICT_WORD[c.verdict.state]}
-          <span className="ut-small"> case of {dateText(c.createdAt)}{c.epicKey ? `, epic ${c.epicKey}` : ''}</span>
+          <span className="ut-small">. Rework case of {dateText(c.createdAt)}{c.epicKey ? `, epic ${c.epicKey}` : ''}</span>
         </span>
-        <span className="ut-body">{c.verdict.sentence}</span>
+        <span className="ut-body">{withoutLead(c.verdict.sentence, VERDICT_WORD[c.verdict.state])}</span>
       </span>
       {canOpen && (
         <Button variant="quiet" onClick={() => s.navigate(PATHS.case(c.caseId))}>
@@ -435,7 +468,7 @@ function AreaLoading() {
           <div className="ut-skel ut-skel--line" />
         </aside>
         <div className="ut-area__main">
-          <Sounding areas={[]} state="loading" stage="Adding up the hours of this area" height={220} />
+          <Sounding areas={[]} orientation="across" state="loading" stage="Adding up the hours of this area" height={220} />
         </div>
       </div>
     </main>

@@ -73,20 +73,23 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
   return (
     <main className="ut-page ut-map" aria-labelledby="ut-map-statement">
       <section className="ut-map__lead ut-gutter">
-        <Statement worst={worst} phrase={phrase} />
-        <p className="ut-map__sub">
-          <LeadSentence worst={worst} />
-          {' '}Every number below opens the Jira issues it is counted from.
-        </p>
-        {sample && (
-          <p className="ut-map__sample">
-            <IconInfo size={18} />
-            <span>
-              {SAMPLE_NAME} is a sample storefront product with a year of Jira history, measured by the same engine as your own issues. Switch to Your Jira to map your projects.
-            </span>
+        <div className="ut-map__say">
+          <Statement worst={worst} phrase={phrase} />
+          <p className="ut-map__sub">
+            <LeadSentence worst={worst} />
+            {' '}Every number below opens the Jira issues it is counted from.
           </p>
-        )}
-        {jobNotice}
+          {sample && (
+            <p className="ut-map__sample">
+              <IconInfo size={18} />
+              <span>
+                {SAMPLE_NAME} is a sample storefront product with a year of Jira history, measured by the same engine as your own issues. Switch to Your Jira to map your projects.
+              </span>
+            </p>
+          )}
+          {jobNotice}
+        </div>
+        <Total map={map} kit={kit} phrase={phrase} onOpen={setReceipts} />
       </section>
 
       <div className="ut-map__sea">
@@ -133,6 +136,44 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
       {receipts && <ReceiptsSheet req={receipts} onClose={() => setReceipts(null)} />}
     </main>
   );
+}
+
+/* The survey's title block, as a chart carries one: what share of all the hours worked in the period was lost,
+   across how many areas. Opens every issue behind the total. */
+function Total({ map, kit, phrase, onOpen }: { map: MapView; kit: Area[]; phrase: string; onOpen: (r: ReceiptsRequest) => void }) {
+  const { leak, allHours } = map.totals;
+  if (allHours <= 0 || leak <= 0) return null;
+  const share = leak / allHours;
+  const areas = map.areas.filter((a) => a.area.id !== NO_AREA_ID).length;
+  const everything: Area = {
+    ...kit[0]!,
+    id: 'all',
+    name: 'All areas',
+    lostHours: leak,
+    issues: kit.flatMap((a) => a.issues.map((i) => ({ ...i, status: `${a.name}. ${i.status}` }))).sort((x, y) => y.hours - x.hours),
+    byKind: kit.reduce(
+      (t, a) => ({ bug: t.bug + a.byKind.bug, incident: t.incident + a.byKind.incident, reopened: t.reopened + a.byKind.reopened, feature: t.feature + a.byKind.feature }),
+      { bug: 0, incident: 0, reopened: 0, feature: 0 },
+    ),
+  };
+  return (
+    <aside className="ut-map__total" aria-label="The whole product">
+      <Figure
+        size="l"
+        value={Math.round(share * 100)}
+        unit="%"
+        format={String}
+        caption={`of the ${fmtWhole(allHours)} hours worked across ${areas} areas went to fixes and slower features ${phrase}, ${fmtWhole(leak)} h in all`}
+        onOpen={() => onOpen({ title: `Lost across the product ${phrase}`, hours: leak, area: everything, kinds: ['bug', 'incident', 'reopened', 'feature'], note: basisWordTotals(map) })}
+        openLabel={`Open the issues behind ${fmtWhole(leak)} hours lost across the product`}
+      />
+    </aside>
+  );
+}
+
+function basisWordTotals(map: MapView): string {
+  const s = map.totals.hoursSource;
+  return s === 'logged' ? 'All from worklogs' : s === 'estimate' ? 'Estimated from time in progress, no worklogs' : 'Partly from worklogs, the rest estimated from time in progress';
 }
 
 const KIND_WORD: Record<LossKind, string> = { bug: 'bug', incident: 'incident', reopened: 'reopened', feature: 'slower feature' };

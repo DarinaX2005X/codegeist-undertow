@@ -14,20 +14,31 @@
 .ut-area__section { display: flex; flex-direction: column; gap: var(--s-4); }
 .ut-area__prose { max-width: var(--reading-max); }
 
-/* the ledger: what the number is made of, label at one edge and hours at the other; each row opens its issues */
-.ut-ledger { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.ut-ledger__row {
-  width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--s-3); align-items: center;
-  min-height: 56px; padding: var(--s-2) var(--s-3); border: 0; background: transparent; color: var(--text); text-align: left;
-  border-radius: var(--r-1); cursor: pointer; font: inherit;
+/* the area's trench cut open: layers by kind, labels on the seabed beside them */
+.ut-trench { position: relative; width: 100%; user-select: none; }
+.ut-trench__svg { display: block; overflow: visible; }
+.ut-trench__stratum { stroke: var(--sheet); stroke-opacity: 0.5; stroke-width: 1; fill: none; transition: stroke-opacity var(--d-hover) var(--ease-out); }
+.ut-trench__stratum[data-basis='estimated'] { stroke-dasharray: 4 3; }
+.ut-trench__seam { stroke: var(--sheet); stroke-width: 2; stroke-opacity: 0.95; fill: none; }
+.ut-trench__band[data-on] .ut-trench__stratum { stroke-opacity: 0.95; stroke-width: 1.5; }
+.ut-trench__band > rect:first-child { transition: filter var(--d-hover) var(--ease-out); }
+.ut-trench__band[data-on] > rect:first-child { filter: brightness(0.9); }
+.ut-trench__leader { stroke: var(--text-2); stroke-width: 1; fill: none; opacity: 0.6; transition: opacity var(--d-hover) var(--ease-out), stroke var(--d-hover) var(--ease-out); }
+.ut-trench__leader[data-on] { opacity: 1; stroke: var(--text); }
+.ut-trench__label {
+  position: absolute; transform: translateY(-50%);
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--s-3); align-items: center;
+  min-height: 48px; padding: var(--s-1) var(--s-3); border: 0; border-radius: var(--r-1);
+  background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit;
   transition: background-color var(--d-hover) var(--ease-out);
 }
-.ut-ledger__row:hover:not(:disabled) { background: color-mix(in srgb, var(--inset) 65%, transparent); }
-.ut-ledger__row:hover:not(:disabled) .ut-ledger__h { text-decoration: underline 1.5px; text-underline-offset: 4px; }
-.ut-ledger__row:disabled { cursor: default; color: var(--text-2); }
-.ut-ledger__icon { display: inline-grid; color: var(--text-2); }
-.ut-ledger__what { display: flex; flex-direction: column; min-width: 0; }
-.ut-ledger__total { display: flex; justify-content: space-between; align-items: baseline; padding: var(--s-3) var(--s-3) 0; margin-top: var(--s-1); border-top: 1px solid var(--rule); }
+.ut-trench__label:hover, .ut-trench__label:focus-visible { background: color-mix(in srgb, var(--sheet) 70%, transparent); }
+.ut-trench__label:hover .ut-trench__h { text-decoration: underline 1.5px; text-underline-offset: 4px; }
+.ut-trench__icon { display: inline-grid; color: var(--text-2); }
+.ut-trench__what { display: flex; flex-direction: column; min-width: 0; }
+.ut-trench__what .ut-small { color: var(--text-2); }
+.ut-trench__floor { position: absolute; margin: 0; display: flex; flex-direction: column; align-items: center; text-align: center; white-space: nowrap; }
+.ut-area__absent { max-width: var(--reading-max); }
 .ut-area__invested {
   display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3);
   padding: var(--s-3); border: 0; border-radius: var(--r-1); background: var(--inset); color: var(--text); cursor: pointer; text-align: left; font: inherit;
@@ -73,7 +84,8 @@
 
 /* notes from the team */
 .ut-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-4); }
-.ut-notes li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; }
+.ut-notes li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s-3); align-items: baseline; }
+.ut-notes__meta .ut-key { margin-left: 0; }
 .ut-notes__text { display: flex; flex-direction: column; gap: 2px; max-width: var(--reading-max); }
 
 /* earlier cases, each with its own trench in small */
@@ -102,7 +114,6 @@
   .ut-clusters__row { grid-template-columns: minmax(0, 1fr) 72px; }
   .ut-clusters__bar { display: none; }
   .ut-notes li { grid-template-columns: 56px minmax(0, 1fr); }
-  .ut-notes li > .ut-key { grid-column: 2; justify-self: start; }
   .ut-cases__row { grid-template-columns: 44px minmax(0, 1fr); }
   .ut-cases__row .ut-btn { grid-column: 2; justify-self: start; }
 }

@@ -34,7 +34,7 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
     case 'loading':
       title = s.dataset === 'sample' ? `Measuring ${SAMPLE_NAME}` : 'Opening the map of your Jira';
       lead = 'Undertow adds up the hours of every bug, incident, reopened issue and finished feature in the period.';
-      sea = <Sounding areas={[]} state="loading" stage={s.dataset === 'sample' ? `Reading ${SAMPLE_NAME}’s issues` : 'Opening the last map'} height={320} />;
+      sea = <Sounding areas={[]} orientation="across" state="loading" stage={s.dataset === 'sample' ? `Reading ${SAMPLE_NAME}’s issues` : 'Opening the last map'} height={260} />;
       break;
     case 'not-configured':
       title = 'Your Jira is not mapped yet';
@@ -42,8 +42,9 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
       sea = (
         <Sounding
           areas={[]}
+          orientation="across"
           state="empty"
-          height={320}
+          height={260}
           empty={
             <div className="ut-map__stateactions">
               {settings('Choose projects to analyse')}
@@ -56,7 +57,7 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
     case 'first-sync':
       title = 'Reading your Jira';
       lead = `Undertow is reading the issues, worklogs and status history of ${scope} as you. The map appears when the first reading is done; Jira works as usual meanwhile.`;
-      sea = <Sounding areas={[]} state="loading" stage={jobStage(job)} height={320} />;
+      sea = <Sounding areas={[]} orientation="across" state="loading" stage={jobStage(job)} height={260} />;
       break;
     case 'forbidden':
       title = 'This map covers projects you cannot open';
@@ -68,8 +69,9 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
       sea = (
         <Sounding
           areas={[]}
+          orientation="across"
           state="empty"
-          height={280}
+          height={260}
           empty={
             <div className="ut-map__stateactions">
               {settings('Map the projects I can open')}
@@ -115,8 +117,10 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
   return (
     <main className="ut-page ut-map" aria-labelledby="ut-map-statement" data-state={kind}>
       <section className="ut-map__lead ut-gutter">
-        <h1 className="ut-display ut-map__statement" id="ut-map-statement">{title}</h1>
-        <p className="ut-map__sub">{lead}</p>
+        <div className="ut-map__say">
+          <h1 className="ut-display ut-map__statement" id="ut-map-statement">{title}</h1>
+          <p className="ut-map__sub">{lead}</p>
+        </div>
       </section>
       <div className="ut-map__sea">{sea}</div>
     </main>
