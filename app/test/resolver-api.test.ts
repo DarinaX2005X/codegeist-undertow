@@ -231,3 +231,39 @@ describe('getIssueContext access gate', () => {
     expect(JSON.stringify(r)).not.toMatch(/UT1-9/);
   });
 });
+
+describe('previewScope and the case retry', () => {
+  it('previews a scope with a small number of requests, and refuses unreadable projects', async () => {
+    const env = await makeEnv(site());
+    withPermissions(env);
+    const r = await data(env, 'previewScope', { projectKeys: ['TIDE'], lookbackDays: 365 });
+    expect(r).toMatchObject({ issues: 9, capped: false, cap: 5000, withWorklogs: 9 });
+    expect(r.types.map((t: { name: string }) => t.name).sort()).toEqual(['Bug', 'Epic', 'Story']);
+    expect(env.jira.calls.length).toBeLessThanOrEqual(25);
+    withPermissions(env, ['TIDE']);
+    expect(await call(env, 'previewScope', { projectKeys: ['TIDE'], lookbackDays: 365 })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(await call(env, 'previewScope', { projectKeys: [], lookbackDays: 365 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+  });
+
+  it('retries an existing case without a new row; a running or finished one is refused', async () => {
+    const env = await makeEnv(site());
+    withPermissions(env);
+    const row = {
+      caseId: 'c-1', dataset: 'site', areaId: 'payments', areaName: 'Payments', createdAt: env.clock.now, createdBy: 'acc-1', state: 'done', pageError: 'Confluence is not connected',
+      epicKey: 'TIDE-50', storyKeys: [], plan: {}, baseline: { weeks: [] }, verdict: { state: 'waiting' }, version: 1,
+    };
+    await env.repo.insertCase(row as never);
+    await env.kv.set('job:j-old', { jobId: 'j-old', kind: 'case', dataset: 'site', state: 'running', processed: 0, startedAt: env.clock.now, heartbeatAt: env.clock.now });
+    await env.kv.set('casejobid:c-1', 'j-old');
+    expect(await call(env, 'buildCase', { caseId: 'c-1', epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'JOB_RUNNING' } });
+    await env.kv.set('job:j-old', { jobId: 'j-old', kind: 'case', dataset: 'site', state: 'done', processed: 0, startedAt: env.clock.now, heartbeatAt: env.clock.now });
+    const again = await data(env, 'buildCase', { caseId: 'c-1', epicProjectKey: 'TIDE', spaceId: '9' });
+    expect(again.caseId).toBe('c-1');
+    expect(env.caseEvents).toHaveLength(1);
+    expect(env.caseEvents[0]).toMatchObject({ caseId: 'c-1', spaceId: '9', epicProjectKey: 'TIDE' });
+    expect(await env.repo.listCases('site')).toHaveLength(1);
+    await env.kv.set('job:' + again.job.jobId, { ...again.job, state: 'done' });
+    await env.repo.updateCase({ ...row, pageError: undefined } as never, 1);
+    expect(await call(env, 'buildCase', { caseId: 'c-1', epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+  });
+});

@@ -10,6 +10,7 @@ import { EngineError, median } from '../engine/util';
 import type { AreaResult, CasePlan, DebtNote, ReworkCase, Settings } from '../engine/types';
 import { isJiraAdmin, listBrowsableProjects, listConfluenceSpaces, projectsNotBrowsable } from '../jira/access';
 import { JiraRateLimited } from '../jira/client';
+import { previewScope } from '../jira/scope';
 import { startSync } from '../jobs/sync';
 import { settingsFor, settingsHash } from '../storage/config';
 import type { CaseEventBody } from '../storage/events';
@@ -98,6 +99,36 @@ export function makeHandlers(svc: Services): Handlers {
     }
     await svc.kv.set(KV.confluence(accountId), { connected }, 600);
     return connected;
+  };
+
+  /** A retry of a case already in storage: the consumer resumes from its state (and redoes only the page when `pageError` is set). */
+  const retryCase = async (accountId: string, body: Record<string, unknown>) => {
+    const id = body.caseId;
+    if (typeof id !== 'string' || !id || id.length > 80) throw new ApiFailure('INVALID_INPUT', 'Which case?');
+    await svc.migrate();
+    const c = await svc.repo.getCase(id);
+    if (!c) throw new ApiFailure('INVALID_INPUT', 'That case does not exist, or it was removed.');
+    await assertMayRead(svc, accountId, c.dataset, await loadDatasetState(svc.kv, c.dataset));
+    const priorId = await svc.kv.get<string>(`casejobid:${id}`);
+    const prior = priorId ? await getJob(svc.kv, priorId) : undefined;
+    if (prior && (prior.state === 'queued' || prior.state === 'running' || prior.state === 'waiting_rate_limit')) {
+      throw new ApiFailure('JOB_RUNNING', 'This case is still being built.');
+    }
+    if (c.state === 'done' && !c.pageError) throw new ApiFailure('INVALID_INPUT', 'This case is finished; there is nothing to retry.');
+    let epicProjectKey = typeof body.epicProjectKey === 'string' ? body.epicProjectKey.trim().toUpperCase() : '';
+    if (!PROJECT_KEY.test(epicProjectKey) && c.epicKey) epicProjectKey = c.epicKey.slice(0, c.epicKey.lastIndexOf('-'));
+    if (!PROJECT_KEY.test(epicProjectKey)) throw new ApiFailure('INVALID_INPUT', 'Choose the Jira project for the epic.');
+    const spaceId = typeof body.spaceId === 'string' && body.spaceId.length <= 40 ? body.spaceId : undefined;
+    const jobId = svc.newId();
+    const job = await createJob(svc.kv, 'case', c.dataset, svc.now(), jobId);
+    await svc.kv.set(`casejobid:${id}`, jobId, 14 * 86_400);
+    try {
+      await svc.pushCase({ jobId, caseId: id, dataset: c.dataset, accountId, epicProjectKey, ...(spaceId ? { spaceId } : {}) });
+    } catch (e) {
+      await patchJob(svc.kv, jobId, { state: 'failed', error: { code: 'INTERNAL', message: 'Undertow could not restart the case. Try again.' } });
+      throw e;
+    }
+    return { caseId: id, job };
   };
 
   const h: Handlers = {
@@ -249,6 +280,7 @@ export function makeHandlers(svc: Services): Handlers {
     async buildCase(p, ctx) {
       const accountId = requireViewer(ctx.accountId);
       const body = asObj(p);
+      if (body.caseId !== undefined) return retryCase(accountId, body);
       const given = asObj(body.plan);
       const dataset = requireDataset(given.dataset);
       const areaId = requireAreaId(given.areaId);
@@ -307,6 +339,7 @@ export function makeHandlers(svc: Services): Handlers {
       row.verdict = verdict(row, [], now);
       await svc.repo.insertCase(row);
       const job = await createJob(svc.kv, 'case', dataset, now, jobId);
+      await svc.kv.set(`casejobid:${caseId}`, jobId, 14 * 86_400);
       const event: CaseEventBody = { jobId, caseId, dataset, accountId, epicProjectKey, ...(spaceId ? { spaceId } : {}) };
       try {
         await svc.pushCase(event);
@@ -316,6 +349,18 @@ export function makeHandlers(svc: Services): Handlers {
         throw e;
       }
       return { caseId, job };
+    },
+
+    async previewScope(p, ctx) {
+      requireViewer(ctx.accountId);
+      const body = asObj(p);
+      const keys = Array.isArray(body.projectKeys) ? [...new Set(body.projectKeys.map((k) => String(k).trim().toUpperCase()))] : [];
+      if (!keys.length || keys.length > 20 || keys.some((k) => !PROJECT_KEY.test(k))) throw new ApiFailure('INVALID_INPUT', 'Choose between 1 and 20 Jira projects.');
+      const days = Number(body.lookbackDays);
+      if (!Number.isInteger(days) || days < 30 || days > 730) throw new ApiFailure('INVALID_INPUT', 'Look back between 30 and 730 days.');
+      const denied = await projectsNotBrowsable(svc.jira(), keys);
+      if (denied.length) throw new ApiFailure('FORBIDDEN', `You cannot open ${denied.join(', ')}, so it cannot be previewed as you.`);
+      return previewScope(svc.jira(), keys, days);
     },
 
     async getCase(p, ctx) {
