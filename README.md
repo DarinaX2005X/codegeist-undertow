@@ -16,7 +16,7 @@ Undertow maps the hours your team spends fixing recurring Jira problems. Check t
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/map.png">
-  <img src="docs/readme/recovery.webp" width="100%" alt="Lowering expected recovery for Payments from 50% to 11% changes the forecast from 40.7 hours ahead to 39.4 hours short.">
+  <img src="docs/readme/recovery.webp" width="100%" alt="Payments map, contributing issues, forecast at 11% recovery and a separate Checkout case.">
 </picture>
 
 <p align="center"><sub>Recorded in the local app with the Quayside sample. <a href="docs/readme/map.png">Open the still image</a></sub></p>
@@ -24,6 +24,12 @@ Undertow maps the hours your team spends fixing recurring Jira problems. Check t
 [Watch the Payments decision and Checkout follow-up](docs/demo.mp4) · 77 s · [Devpost gallery](docs/gallery)
 
 On a Forge development installation with the built-in Quayside sample, an OAuth client called `check_payoff_development` for Checkout. The answer identified CHK-887 and 15.5 h recovered out of 170.5 h invested (9%). The team-membership sequence uses simulated responses.
+
+### Production walkthrough
+
+Use **Compare areas** to rank changes and **Try 31%** to reach the first whole percentage that pays for the original 62-hour proposal. The weekly forecast responds to edits. Only marked areas are observations. The surface between them is interpolated. In a separate live Rovo chat, Undertow identified CHK-887, the 9% payback and both eight-week windows.
+
+Install on a Jira Cloud test site with a site administrator. Connect Confluence on the same site if needed. Use synthetic data for evaluation. [Data handling and support](https://github.com/DarinaX2005X/forge-app-support/blob/main/Undertow.md)
 
 ## Try the sample
 
@@ -36,7 +42,7 @@ Open **Jira → Apps → Undertow** or [start the local preview](#run-locally). 
 
 <p align="center">
   <a href="docs/readme/issues.png"><img width="49%" src="docs/readme/issues.png" alt="Payments by category with three contributing issues for the feature gap"></a>
-  <a href="docs/readme/proposal.png"><img width="49%" src="docs/readme/proposal.png" alt="Four editable stories add up to 62 hours with a 7.8-week break-even forecast"></a><br>
+  <a href="docs/readme/proposal.png"><img width="49%" src="docs/readme/proposal.png" alt="Four editable stories add up to 62 hours with a 39.4 h shortfall at 11% recovery"></a><br>
   <sub>Inspect the issues behind a category, then change a story estimate to test the plan.</sub>
 </p>
 
@@ -119,6 +125,6 @@ Run these commands in **app/**. The full check uses the Forge CLI for manifest v
 | `npm run check` | TypeScript, all tests, reproducible sample, three UI builds and manifest checks. |
 | `npm run judge` | Full check followed by the optional protected development self-check. |
 
-For the last command only, copy [.env.example](app/.env.example) to `app/.env.local`. Supply the installation's self-check web trigger URL and a private key matching the encrypted development variable `UNDERTOW_SELFCHECK_KEY`. Keep that file out of version control. The diagnostic checks migrations, registered routes and actions, and reference results across sample periods. It returns only a [static Forge status](https://developer.atlassian.com/platform/forge/manifest-reference/modules/web-trigger/). Leave it disabled in production.
+For the last command only, copy [.env.example](app/.env.example) to `app/.env.local`. Supply the installation's self-check web trigger URL and a private key matching the encrypted development variable `UNDERTOW_SELFCHECK_KEY`. Keep that file out of version control. The diagnostic checks migrations, registered routes and actions, and reference results across sample periods. It returns only a [static Forge status](https://developer.atlassian.com/platform/forge/manifest-reference/modules/web-trigger/). The production release omits the selfcheck webtrigger and its associated function from the deployment manifest.
 
 For an end-to-end acceptance run, verify the sample journey above, then use a disposable test project to check the authenticated sync, epic, Confluence permissions, Rovo or MCP client and team visibility. These depend on the installed site's permissions and cannot be established by the local adapter or the diagnostic.
