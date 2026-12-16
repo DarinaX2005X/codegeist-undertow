@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../../../../src/sample/clock';
 // The global page: history, the frame above every screen, whose data and which period, and the route below it.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -61,10 +62,11 @@ export function App() {
   return <Routed hist={hist} loc={loc} overview={ov.data} refresh={() => ov.reload(true)} now={now} />;
 }
 
-function Routed({ hist, loc, overview, refresh, now }: { hist: Hist; loc: Loc; overview: Overview; refresh: () => void; now: string }) {
+function Routed({ hist, loc, overview, refresh, now: liveNow }: { hist: Hist; loc: Loc; overview: Overview; refresh: () => void; now: string }) {
   const query = useMemo(() => new URLSearchParams(loc.search), [loc.search]);
   const qd = query.get('dataset');
   const dataset: DatasetId = qd === 'site' || qd === 'sample' ? qd : defaultDataset(overview);
+  const now = loc.pathname !== PATHS.settings && loc.pathname !== PATHS.start && dataset === 'sample' && overview.datasets.sample.source === 'bundled' ? EXAMPLE_AS_OF : liveNow;
   const period: PeriodKey = validPeriod(query.get('period')) ?? validPeriod(overview.settings.defaultPeriod) ?? 'last-90d';
   const periods = useMemo(() => {
     const list = periodChoices(now);
@@ -161,7 +163,7 @@ function Tools() {
   return (
     <div className="ut-shell__tools">
       <nav aria-label="Undertow" className="ut-shell__links">
-        {([['Map', PATHS.map], ['Cases', PATHS.cases], ['Quick tour', PATHS.start]] as const).map(([title, path]) =>
+        {([['Map', PATHS.map], ['Cases', PATHS.cases], ['Tour', PATHS.start]] as const).map(([title, path]) =>
           <a key={path} href={s.link(path)} onClick={(e) => {e.preventDefault(); s.navigate(path);}}
             aria-current={s.pathname === path || (path === PATHS.cases && s.pathname.startsWith('/cases/')) ? 'page' : undefined}>
             {title}
@@ -172,12 +174,12 @@ function Tools() {
         value={s.dataset}
         onChange={s.setDataset}
         options={[
-          { id: 'sample', label: `Sample: ${SAMPLE_NAME}` },
+          { id: 'sample', label: 'Sample' },
           { id: 'site', label: 'Your Jira' },
         ]}
       />
       <PeriodPicker options={s.periods} value={s.period} onChange={(id) => s.setPeriod(id as PeriodKey)} />
-      <button className="ut-iconbtn ut-shell__settings" aria-label="Settings: projects, areas, hourly cost, period" onClick={() => s.navigate(PATHS.settings)}>
+      <button className="ut-iconbtn ut-shell__settings" aria-label="Settings" onClick={() => s.navigate(PATHS.settings)}>
         <IconSettings />
       </button>
     </div>

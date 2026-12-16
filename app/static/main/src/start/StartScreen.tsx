@@ -37,24 +37,17 @@ const writeStep = (s: Step) => {
 export function StartScreen() {
   return (
     <main className="ut-page ust" aria-labelledby="ust-title">
-      <header className="ust__lead ut-gutter">
-        <h1 className="ut-display ust__title" id="ust-title">Read the rework map</h1>
-        <p className="ut-lead-text">
-          Explore a year of sample Jira history without creating a single issue.
-        </p>
-      </header>
       <div className="ust__grid ut-gutter">
         <Walk />
-        <aside className="ust__yours" aria-label="Your own data">
-          <section className="ust__block" aria-labelledby="ust-sample-h">
-            <h2 className="ut-heading" id="ust-sample-h">Optional sample import</h2>
-            <p className="ut-small">Import only if you want to create a real epic from the example. You can copy a proposal without importing.</p>
-            <SampleProject compact primary />
-          </section>
-          <section className="ust__block" aria-labelledby="ust-mine-h">
-            <h2 className="ut-heading" id="ust-mine-h">Analyse my Jira</h2>
+        <aside className="ust__yours" aria-label="Jira options">
+          <details>
+            <summary>Analyse my Jira</summary>
             <Mine />
-          </section>
+          </details>
+          <details>
+            <summary>Import the sample into Jira</summary>
+            <SampleProject />
+          </details>
         </aside>
       </div>
     </main>
@@ -92,9 +85,9 @@ function Walk() {
   const topSum = top.reduce((t, r) => t + r.contribution, 0);
 
   return (
-    <section className="ust-walk ut-sheet" aria-labelledby="ust-walk-h" data-step={step}>
+    <section className="ust-walk" aria-labelledby="ust-title" data-step={step}>
       <header className="ust-walk__head">
-        <h2 className="ut-heading" id="ust-walk-h">A minute on {SAMPLE_NAME}</h2>
+        <h1 className="ut-title" id="ust-title">{SAMPLE_NAME} sample</h1>
         <ol className="ust-walk__dots" aria-label="Steps">
           {[0, 1, 2].map((i) => (
             <li key={i} data-on={step >= i || undefined} aria-current={step === i ? 'step' : undefined}>
@@ -104,32 +97,32 @@ function Walk() {
         </ol>
         {step < 3 ? (
           <Button variant="quiet" onClick={() => setStep(3)}>
-            Skip the walk
+            Skip tour
           </Button>
         ) : (
           <Button variant="quiet" onClick={() => { setPicked(undefined); setStep(0); }}>
-            Walk again
+            Restart tour
           </Button>
         )}
       </header>
 
       <div className="ust-walk__sea">
         {map.status === 'loading' ? <p className="ut-body">Preparing the sample…</p> : map.status === 'error' ? <p role="alert">{map.error.message}</p> :
-          <Bathymetry tour areas={areas} selected={step>=1 ? picked ?? '' : ''} onPick={(id) => {setPicked(id); if (step===0) setStep(1);}}/>}
+          <Bathymetry tour areas={areas} selected={step===2 && paid ? paid.areaId : step>=1 ? picked ?? '' : ''} onPick={(id) => {setPicked(id); if (step!==1) setStep(1);}}/>}
       </div>
 
       <div className="ust-walk__say" aria-live="polite">
         {step === 0 && (
           <>
             <p className="ut-body ust-walk__line">
-              The figures combine fixes and estimated extra time on features in the last 90 days. <strong>Select the area with the highest total.</strong>
+              <strong>Pick an area.</strong> Deeper water means more time on fixes and estimated feature delays over 90 days.
             </p>
           </>
         )}
         {step === 1 && sel && (
           <>
             <p className="ut-body ust-walk__line">
-              {sel.area.name} accounted for <span className="ut-fig-m">{fmtH(sel.leak.hours)} h</span>. These issues contributed the most.
+              <strong>{sel.area.name}</strong> had {contributing.length} contributing issues. The largest {top.length} account for {fmtH(topSum)} h.
             </p>
             <ol className="ust-walk__issues">
               {top.map((r) => (
@@ -140,27 +133,25 @@ function Walk() {
                 </li>
               ))}
             </ol>
-            <p className="ut-small">
-              These account for {fmtH(topSum)} of the {fmtH(sel.leak.hours)} hours. The area page lists {contributing.length} contributing {contributing.length === 1 ? 'issue' : 'issues'}.{sel.area.id !== worst?.area.id ? ` The highest total belongs to ${worst?.area.name}.` : ''}
-            </p>
             <div className="ust-walk__next">
-              <Button variant="secondary" onClick={() => setStep(2)}>
-                Check an earlier fix
+              <Button variant="primary" onClick={() => setStep(2)}>
+                Review a past fix
               </Button>
             </div>
           </>
         )}
+        {step===2 && !paid && <p role="status">{cases.status==='loading' ? 'Loading past cases…' : 'No past cases available.'}</p>}
         {step === 2 && paid && (
           <>
             <p className="ut-body ust-walk__line">
-              {SAMPLE_NAME} reworked {paid.areaName}. Undertow compared the weeks before and after. {balance ? `Estimated return so far is ${fmtH(balance.back)} h against ${fmtH(balance.cost)} h invested` : paid.verdict.sentence}.
+              {balance ? `The ${paid.areaName} fix cost ${fmtH(balance.cost)} h. Estimated savings are ${fmtH(balance.back)} h.` : paid.verdict.sentence}
             </p>
             <div className="ust-walk__next">
-              <Button variant="secondary" onClick={() => s.navigate(PATHS.case(paid.caseId) + "?dataset=sample")}>
+              <Button variant="primary" onClick={() => s.navigate(PATHS.case(paid.caseId) + "?dataset=sample")}>
                 See the result
               </Button>
               <Button variant="quiet" onClick={() => setStep(3)}>
-                Finish the walk
+                Finish tour
               </Button>
             </div>
           </>
@@ -168,7 +159,7 @@ function Walk() {
         {step === 3 && (
           <>
             <p className="ut-body ust-walk__line">
-              <IconCheck size={16} /> Now try changing the estimated cost of one story. Watch how the break-even point moves.
+              <IconCheck size={16} /> Change a story estimate to see when the fix would pay off.
             </p>
             <div className="ust-walk__next">
               <Button variant="secondary" onClick={() => s.navigate(PATHS.map+"?dataset=sample&period=last-90d")}>
@@ -223,7 +214,7 @@ function Mine() {
 
   return (
     <div className="ust-mine">
-      <p className="ut-small">Pick the projects to map. Undertow reads them as you, so only projects you can open are listed, and nothing is written to them.</p>
+      <p className="ut-small">Choose projects for a private, read-only analysis.</p>
       {projects.status === 'loading' && <p className="ut-small">Reading the projects you can open</p>}
       {projects.status === 'error' && <p className="ut-field__error">Jira did not list your projects: {projects.error.message}</p>}
       {list.length > 0 && (

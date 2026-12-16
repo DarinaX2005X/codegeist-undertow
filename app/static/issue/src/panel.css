@@ -35,3 +35,12 @@
 
 .ut-issue__actions { display: flex; flex-direction: column; gap: var(--s-3); align-items: stretch; }
 .ut-issue__actions .ut-link { align-self: flex-start; }
+
+.ut-issue__lead .ut-figure__num {font-size:48px;letter-spacing:-.04em;}
+.ut-issue__why summary {cursor:pointer; font:var(--t-body); font-weight:550; color:var(--text-2);padding:10px 0;}
+.ut-issue__why summary:hover {color:var(--sea-6);}
+.ut-issue__why > p {margin-bottom:8px;}
+.ut-issue__list .ut-issue__sum {font:var(--t-body);}
+.ut-issue__stack {gap:12px;}
+.ut-issue__actions .ut-btn {height:44px;}
+.ut-issue__actions .ut-link {align-self:center;}

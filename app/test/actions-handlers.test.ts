@@ -1,6 +1,8 @@
 // The eight actions on the bundled sample, with the ports replaced by memory: answers, wording, ambiguous and unknown
 // areas, limits, hostile input, identity, and the preview link back to Undertow.
 import { describe, expect, it } from 'vitest';
+import { EXAMPLE_AS_OF } from '../src/sample/clock';
+import { bundledFacts, bundledMap, bundledCases } from '../src/resolvers/bundled';
 import { makeHandlers } from '../src/actions/handlers';
 import type { ActionDeps, Bundle } from '../src/actions/types';
 import { ACTION_KEYS, ACTION_LIMITS } from '../src/api/contract';
@@ -52,6 +54,35 @@ function rig(bundle: Bundle = sampleBundle()): Rig {
 }
 
 const h = (r: Rig = rig()) => makeHandlers(r.deps);
+
+describe('built-in Quayside edition', () => {
+  it('keeps the same Payments and Checkout figures across UI and actions after the calendar changes', async () => {
+    const settings = sampleSettings();
+    const map = bundledMap('last-90d', settings);
+    expect(map.period.to).toBe('2026-12-16T00:00:00.000Z');
+    const pay = map.areas.find(a=>a.area.id==='payments')!;
+    expect(pay.leak.hours).toBe(281.9);
+    expect(pay.unplanned.total.hours).toBe(145.8);
+    expect(pay.featureTax.excess.hours).toBe(136.1);
+    const checkout = bundledCases(settings).find(c=>c.areaName==='Checkout');
+    expect(checkout?.verdict).toMatchObject({realisedSavingsHours:15.5, actualCostHours:170.5});
+    const r = rig({...sampleBundle(), facts:bundledFacts(), sampleAsOf:EXAMPLE_AS_OF});
+    r.deps.now=()=> '2027-04-09T09:00:00.000Z';
+    const res = await h(r).get_area_cost({ area:'payments', ...ME });
+    expect(res.data?.leak.hours).toBe(pay.leak.hours);
+    expect(res.summary).toContain('2026-12-15');
+    await h(r).log_debt_note({ area:'payments', note:'Today', hours:1, ...ME });
+    expect(r.drafts[0]?.createdAt).toBe(r.deps.now());
+  });
+
+  it('always uses live time for a connected site', async () => {
+    const r = rig({...siteBundle(), sampleAsOf:EXAMPLE_AS_OF});
+    const res = await h(r).get_area_cost({area:'payments', ...ME});
+    const site=siteBundle();
+    const expected = computeMap(site.facts,site.settings,'last-90d',NOW,{dataset:'site'});
+    expect(res.data?.leak.hours).toBe(expected.areas.find(a=>a.area.id==='payments')?.leak.hours);
+  });
+});
 
 describe('get_area_cost', () => {
   it('answers Payments with the engine numbers, the estimate label, the sample and the deep link', async () => {

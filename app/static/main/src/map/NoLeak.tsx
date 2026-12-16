@@ -28,26 +28,9 @@ export function NoLeak({ map }: { map: MapView }) {
   const hours = map.totals.allHours;
   const source = map.totals.hoursSource;
   const noHours = hours <= 0;
-  const noWorklogs = noHours || source === 'estimate';
-  const unplanned = bugs + incidents + reopened;
   const realAreas = map.areas.filter((a) => a.area.id !== NO_AREA_ID);
-
-  const title = noHours ? `Your issues have no hours to measure ${phrase}` : `Your Jira shows no lost hours ${phrase}`;
-  const why: string[] = [];
-  if (noHours) why.push('None of them has worklogs or time in an In Progress status, so there are no hours to count.');
-  else {
-    why.push(
-      unplanned === 0
-        ? 'None of them is a bug, an incident or reopened work with time on it'
-        : `Only ${unplanned} ${unplanned === 1 ? 'bug, incident or reopened issue has' : 'bugs, incidents or reopened issues have'} time on ${unplanned === 1 ? 'it' : 'them'}, less than an hour in all`,
-    );
-    why[0] += noWorklogs ? ', and no issue has worklogs: every hour here is estimated from time in progress.' : '.';
-    why.push(
-      features === 0
-        ? 'No feature was finished either, so there is nothing to compare between areas.'
-        : 'Finished features take about as long in every area, or too few were finished in an area to compare.',
-    );
-  }
+  const title = noHours ? `No hours to measure ${phrase}` : `Under an hour of rework ${phrase}`;
+  const why = noHours ? 'No worklogs or time in progress were recorded.' : 'No clear feature gap or substantial time on fixes appeared.';
 
   const areas = inProductOrder(
     [...realAreas]
@@ -65,7 +48,7 @@ export function NoLeak({ map }: { map: MapView }) {
         <div className="ut-map__say">
           <h1 className="ut-display ut-map__statement" id="ut-map-statement">{title}</h1>
           <p className="ut-map__sub">
-            Undertow read the issues of {scope}: {fmtWhole(map.totals.issues)} had work {phrase}. {why.join(' ')}
+            {why} Check the period or change how issues are counted.
           </p>
         </div>
       </section>
@@ -82,8 +65,8 @@ export function NoLeak({ map }: { map: MapView }) {
       )}
 
       <div className="ut-map__below ut-noleak ut-gutter" data-flat={areas.length === 0 || undefined}>
-        <article className="ut-sheet ut-noleak__found" aria-labelledby="ut-found">
-          <h2 className="ut-heading" id="ut-found">What Undertow found {phrase}</h2>
+        <details className="ut-sheet ut-noleak__found">
+          <summary className="ut-heading" style={{cursor:'pointer'}}>Review {fmtWhole(map.totals.issues)} issues in {scope}</summary>
           <dl className="ut-noleak__rows">
             <div>
               <dt className="ut-body">Issues with work in this period</dt>
@@ -116,24 +99,9 @@ export function NoLeak({ map }: { map: MapView }) {
               <dd className="ut-small ut-noleak__why">an area needs 5 to be compared with the rest</dd>
             </div>
           </dl>
-        </article>
+        </details>
 
-        <aside className="ut-noleak__next" aria-labelledby="ut-needs">
-          <h2 className="ut-heading" id="ut-needs">What would show where time leaks</h2>
-          <ul className="ut-noleak__needs">
-            <li>
-              <span className="ut-label">Bugs and incidents</span>
-              <span className="ut-small">Issues of type Bug, Defect or Incident, or labelled incident. If your team files them under another type, count that type as a bug in settings.</span>
-            </li>
-            <li>
-              <span className="ut-label">Time on issues</span>
-              <span className="ut-small">Worklogs, or issues moved through an In Progress status, which Undertow turns into an estimate.</span>
-            </li>
-            <li>
-              <span className="ut-label">Parts of the product</span>
-              <span className="ut-small">Components, epics or labels, so the hours collect in areas that can be compared.</span>
-            </li>
-          </ul>
+        <aside className="ut-noleak__next">
           <div className="ut-noleak__ways">
             {s.dataset === 'site' && (
               <>
@@ -143,8 +111,8 @@ export function NoLeak({ map }: { map: MapView }) {
                 <SampleProject compact />
               </>
             )}
-            <Button variant="quiet" onClick={() => s.navigate(PATHS.settings)}>
-              Change how issues are counted
+            <Button variant="primary" onClick={() => s.navigate(PATHS.settings)}>
+              Review settings
             </Button>
           </div>
         </aside>

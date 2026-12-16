@@ -14,7 +14,7 @@ import { openUndertow, payoffQuestion } from '../../../../src/agent/questions';
 import { Choose } from './Choose';
 import { Balance, CaseStage, CheckPlot, OutLink, Steps, afterWeeks, sharesOf } from './parts';
 import {
-  VERDICT_WORD, buildPhase, caseSteps, hoursBalance, paybackRange, periodLabel, plural, verdictHeadline, verdictLead,
+  VERDICT_WORD, buildPhase, caseSteps, hoursBalance, paybackRange, periodLabel, plural, verdictHeadline, verdictLead, pct,
 } from './words';
 import './cases.css';
 
@@ -307,20 +307,39 @@ function CheckView({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) =
       <div className="ut-gutter">
         <Crumbs name={`${c.areaName}, ${dateText(c.createdAt)}`} />
       </div>
-      <section className="uc-check__lead ut-gutter">
-        <p className="uc-kicker uc-check__state">
-          {VERDICT_WORD[v.state]}
-          {v.activityChanged ? ', with a caution' : ''}
-        </p>
-        <h1 className="ut-display uc-check__verdict" id="uc-check-title">{verdictHeadline(c, s.now)}</h1>
-        <p className="uc-check__text">{verdictLead(c, s.now)}</p>
+      <section className="uc-review ut-gutter">
+        <div className="uc-check__lead">
+          <h1 className="ut-display uc-check__verdict" id="uc-check-title">Did the {c.areaName} fix pay off?</h1>
+          {b && v.afterShare !== undefined && (v.realisedSavingsHours ?? 0) >= 0 ? <>
+            <p className="ut-budget__result" data-short={b.cost>b.back}>
+              <strong>{fmtH(Math.abs(b.cost-b.back))} <small>h</small></strong>
+              <span>{b.cost>b.back?'short':b.cost===b.back?'break-even':'ahead'}</span>
+            </p>
+            <p className="uc-check__text">
+              {v.changePct != null ? `Rework’s share of time ${v.changePct===0?'held steady':(v.changePct<0?'fell ':'rose ')+pct(Math.abs(v.changePct))} over ${plural(v.weeksAfter,'week')}.` : verdictLead(c,s.now)}
+              {' '}{v.activityChanged?'Workload changed too much to judge the result.':v.state === 'not_clear' && b.back < b.cost ? 'Savings haven’t covered the cost yet.' : VERDICT_WORD[v.state]+'.'}
+            </p>
+          </> : <p className="uc-check__text">{verdictHeadline(c,s.now)}</p>}
+          <div className="uc-check__actions">
+            <Button variant="secondary" onClick={() => s.navigate(`${PATHS.area(c.areaId)}?period=${c.plan.periodKey}`)}>
+              Open {c.areaName}
+            </Button>
+            {inJira && (
+              <Button variant="quiet" icon={<IconChat size={18} />} onClick={() => void rovo.open({ type: 'forge', ...openUndertow(payoffQuestion(c.areaName)) })}>
+                Ask Undertow about it
+              </Button>
+            )}
+          </div>
+        </div>
+        {b && <Balance b={b} areaName={c.areaName} />}
       </section>
-
-      <div className="uc-check__grid ut-gutter">
-        <div className="uc-check__plot">
+      <div className="ut-gutter">
+        <details className="uc-more uc-weekly">
+          <summary>Weekly comparison</summary>
+          <div className="uc-check__plot">
           <header className="uc-check__readout">
-            <div><span className="uc-kicker">Lost time · before</span><b>{Math.round(v.beforeShare * 100)}%</b></div>
-            <div><span className="uc-kicker">After · {v.weeksAfter} {v.weeksAfter === 1 ? 'week' : 'weeks'}</span><b>{v.afterShare === undefined ? '—' : Math.round(v.afterShare * 100) + '%'}</b></div>
+            <div><span className="uc-kicker">Before</span><b>{Math.round(v.beforeShare * 100)}%</b></div>
+            <div><span className="uc-kicker">After {v.weeksAfter} {v.weeksAfter === 1 ? 'week' : 'weeks'}</span><b>{v.afterShare === undefined ? '—' : Math.round(v.afterShare * 100) + '%'}</b></div>
             <p className="ut-small">Share of hours spent on fixes and slower features</p>
           </header>
           <CheckPlot
@@ -333,32 +352,23 @@ function CheckView({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) =
           />
           <div className="uc-check__judged">
             {after.status === 'error' && <Notice tone="info" title="Weekly detail unavailable" action={<Button variant="secondary" onClick={() => after.reload()}>Try again</Button>}>{after.error.message}</Notice>}
-            <h2 className="ut-heading">What the comparison tells us</h2>
+
             <p className="ut-body">{v.sentence}</p>
             {v.activityChanged && (
               <Notice tone="info" icon={<IconInfo />} title="The team’s hours in this area changed a lot">
-                When much more or much less work happens in an area, its share of lost hours moves for reasons of its own, so Undertow does not call this a payoff on its own.
+                The workload changed too much to confirm payback.
               </Notice>
             )}
             <p className="ut-small">
-              This comparison shows how work changed after the fix. Changes in workload or issue mix could also explain the difference.
+              Changes in workload or issue mix could also explain the difference.
             </p>
           </div>
         </div>
-        <aside className="uc-check__side">
-          {b ? <Balance b={b} areaName={c.areaName} /> : <p className="ut-body ut-quiet">The hours come back into view once full weeks after the rework are recorded.</p>}
+        </details>
+        <details className="uc-more uc-weekly">
+          <summary>{c.epicKey ? `Epic ${c.epicKey} and stories` : 'Case details'}</summary>
           <Made c={c} />
-          <div className="uc-check__actions">
-            <Button variant="secondary" onClick={() => s.navigate(`${PATHS.area(c.areaId)}?period=${c.plan.periodKey}`)}>
-              Open {c.areaName}
-            </Button>
-            {inJira && (
-              <Button variant="quiet" icon={<IconChat size={18} />} onClick={() => void rovo.open({ type: 'forge', ...openUndertow(payoffQuestion(c.areaName)) })}>
-                Ask Undertow about it
-              </Button>
-            )}
-          </div>
-        </aside>
+        </details>
       </div>
       {v.state === 'waiting' && (
         <div className="ut-gutter">

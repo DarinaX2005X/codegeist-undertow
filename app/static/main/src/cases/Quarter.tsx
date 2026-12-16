@@ -38,7 +38,7 @@ export function Quarter({ plan, recovery, setRecovery, invalid }: Scenario & { s
     <>
       <div className="uc-quarter__lead" aria-live="polite" aria-atomic="true">
         <div>
-          <p className="uc-kicker">Projected balance · week 13</p>
+          <p className="ut-heading">13-week forecast</p>
           <p className="uc-quarter__balance" data-short={!positive || undefined}>{balance}</p>
         </div>
         <p className="uc-quarter__formula"><b>{fmtH(budget)} h</b> back<br />− {fmtH(cost)} h cost</p>
@@ -50,28 +50,30 @@ export function Quarter({ plan, recovery, setRecovery, invalid }: Scenario & { s
             <path d={`M0 88L100 ${y1}`} stroke="var(--sea-6)" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
             <path d={`M0 ${y0}H100`} stroke="var(--flare)" strokeDasharray="5 4" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
           </svg>
-          <span className="uc-curve__cost" style={{ top: y0 + '%' }}>Cost · {fmtH(cost)} h</span>
+          <span className="uc-curve__cost" style={{ top: y0 + '%' }}>Cost {fmtH(cost)} h</span>
           {positive && <span className="uc-curve__cross" style={{ top: y0 + '%', left: x + '%', height: (88 - y0) + '%' }} />}
           <span className="uc-curve__end" style={{ top: y1 + '%' }}>{fmtH(budget)} h</span>
           {[0, 3, 6, 9, 13].map((i) => <span key={i} data-start={i === 0 || undefined} className="uc-curve__tick" style={{ left: (100 * i / 13) + '%' }}>{i === 0 ? 'Start' : 'W' + i}</span>)}
         </div>
         <figcaption className="ut-body">
-          <strong>{positive ? 'Break-even' : 'Beyond the quarter'} · {crossing < 0.1 ? '<0.1' : fmtH(crossing)} weeks</strong>
-          <span>At least {fmtH(threshold)} h/week needed for 13 weeks</span>
+          <strong>Break-even in {crossing < 0.1 ? '<0.1' : fmtH(crossing)} weeks</strong>
+          {gap<0 && <span>Cut {fmtH(-gap)} h to break even by week 13</span>}
         </figcaption>
       </figure>
-      <label className="uc-quarter__range ut-label">
-        <span>Share of potential savings recovered</span>
-        <span className="ut-fig-m">{recovery}%</span>
-        <input type="range" min="1" max="100" step="1" value={recovery} aria-valuetext={recovery + '%'} aria-label="Share of potential savings recovered" onChange={(e) => setRecovery(Number(e.target.value))} />
-      </label>
-      <p className="ut-small uc-payback__why">
-        Matching the median would cut the share of time lost from {pct(plan.currentShare)} to {pct(plan.targetShare)} and free {fmtH(plan.savingsPerWeek.mid)} h a week. The epic uses that full target. The slider changes this proposal only.
-      </p>
-      <p className="ut-body uc-quarter__limit">
-        {gap < 0 ? <>Trim <b>{fmtH(-gap)} h</b> from the plan to stay within the </> : <>At {recovery}% recovery, the fix fits the </>}
-        <b>{fmtH(budget)} h</b> budget for 13 weeks.
-      </p>
+      <div className="ut-forecast">
+        <label htmlFor="uc-recovery">
+        <span>Expected recovery</span>
+        <b>{recovery}%</b>
+        </label>
+        <div className="ut-depth-range uc-quarter__range">
+        <input id="uc-recovery" style={{backgroundSize:(recovery-1)/99*100+'% 6px'}} type="range" min="1" max="100" step="1" value={recovery} aria-valuetext={recovery + '%'} aria-label="Expected recovery" onChange={(e) => setRecovery(Number(e.target.value))} />
+        </div>
+      </div>
+      <details className="uc-more">
+        <summary>How we estimate savings</summary>
+        <p>Cutting rework from {pct(plan.currentShare)} to the median of {pct(plan.targetShare)} could save {fmtH(plan.savingsPerWeek.mid)} h/week. Break-even takes at least {fmtH(threshold)} h/week over 13 weeks.</p>
+        <p>The Jira epic uses the full target. Your proposal uses {recovery}% of that target.</p>
+      </details>
     </>
   );
 }

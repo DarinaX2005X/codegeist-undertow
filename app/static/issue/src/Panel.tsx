@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../../../src/sample/clock';
 // The warning on an issue (jira:issueContext): the right column of the issue view, about 320 to 400 px wide.
 // Costly area: one figure, the weeks it was lost in, why it matters, the closest past bugs, the way into Undertow.
 // Typical area: one calm sentence. Everything else is a state with its reason in words.
@@ -127,7 +128,7 @@ function NoArea({ host }: { host: Host }) {
 
 function SampleNote({ view }: { view: PanelView }) {
   if (view.dataset !== 'sample') return null;
-  return <p className="ut-small">Sample data: the Quayside store that Undertow put into your Jira. It is not your team’s own history.</p>;
+  return <p className="ut-small">Quayside sample project in Jira.</p>;
 }
 
 function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host }) {
@@ -148,17 +149,19 @@ function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host 
           caption={`${excess > 0 ? "Fixes + estimated feature gap" : "Fixes"} in ${name} ${when}`}
           loggedShare={a.leak.loggedShare}
         />
+      </section>
+
+      <WeekStrip weeks={a.weekly} areaName={name} now={import.meta.env.DEV ? Date.parse(EXAMPLE_AS_OF) : undefined} />
+
+      <details className="ut-issue__why">
+        <summary>How the hours compare</summary>
         {view.rank > 0 && (
           <p className="ut-label ut-issue__rank">
             {view.rank === 1 ? 'The costliest' : `The ${ordinal(view.rank)} costliest`}
             {view.areaCount ? ` of ${view.areaCount} areas` : ' area'}
           </p>
         )}
-      </section>
 
-      <WeekStrip weeks={a.weekly} areaName={name} />
-
-      <section className="ut-issue__why" aria-label="Why this matters for this issue">
         <p className="ut-body">
           {pct(a.leakShare)} of the hours worked in {name} went to fixes and slower features
           {ratio && ratio >= 1.05 ? `, ${times(ratio)} the typical area’s ${pct(view.typicalLeakShare ?? 0)}` : ''}.
@@ -169,16 +172,16 @@ function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host 
         {t.status === 'clear' && t.multiplier !== undefined && (
           <p className="ut-small ut-issue__tax">
             Features here take {times(t.multiplier)} as long as elsewhere in the product
-            {t.low !== undefined && t.high !== undefined ? `, likely ${t.low.toFixed(1)} to ${t.high.toFixed(1)} times` : ''}. Plan this issue with that in mind.
+            {t.low !== undefined && t.high !== undefined ? `, likely ${t.low.toFixed(1)} to ${t.high.toFixed(1)} times` : ''}.
           </p>
         )}
-      </section>
+      </details>
 
       <Similar similar={view.similar} area={name} issueKey={host.issueKey} />
 
       <footer className="ut-issue__actions">
         <Button variant="secondary" wide onClick={() => askUndertow(areaQuestion(name, view.period?.key, view.period?.label))}>
-          Ask Undertow about {name}
+          Ask Rovo about {name}
         </Button>
         <TextLink href={areaLink} onClick={areaLink ? () => goTo(areaLink) : undefined}>
           Open {name} in Undertow
@@ -211,11 +214,15 @@ function Similar({ similar, area, issueKey }: { similar: Receipt[]; area: string
                   <Hours r={r} />
                 </span>
                 <span className="ut-issue__sum">{r.summary}</span>
-                <Words reason={r.reason} />
+
               </li>
             ))}
           </ol>
-          <TextLink onClick={() => askUndertow(issueQuestion(issueKey))}>Ask for more bugs like this one</TextLink>
+          <details className="ut-issue__why">
+            <summary>Why these bugs match</summary>
+            {similar.map(r => <p key={r.issueKey}>{r.issueKey} <Words reason={r.reason} /></p>)}
+            <TextLink onClick={() => askUndertow(issueQuestion(issueKey))}>Find similar bugs in Rovo</TextLink>
+          </details>
         </>
       )}
     </section>

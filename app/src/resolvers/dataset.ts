@@ -134,7 +134,7 @@ export async function mapAccess(svc: Services, accountId: string, dataset: Datas
   await svc.migrate();
   const view = await viewDataset(svc, dataset, accountId);
   const now = svc.now();
-  if (view.source === 'bundled') return { map: bundledMap(now, period, view.userSettings), stale: false, view };
+  if (view.source === 'bundled') return { map: bundledMap(period, view.userSettings), stale: false, view };
 
   if (dataset === 'site' && !view.userSettings.projectKeys.length) {
     throw new ApiFailure('NOT_CONFIGURED', 'Choose the Jira projects to analyse first.');
@@ -158,5 +158,5 @@ export async function mapAccess(svc: Services, accountId: string, dataset: Datas
 
 /** Facts for planning, similar issues and verdicts. */
 export async function factsOf(svc: Services, view: DatasetView): Promise<IssueFact[]> {
-  return view.source === 'bundled' ? bundledFacts(svc.now()) : svc.repo.loadFacts(view.dataset);
+  return view.source === 'bundled' ? bundledFacts() : svc.repo.loadFacts(view.dataset);
 }

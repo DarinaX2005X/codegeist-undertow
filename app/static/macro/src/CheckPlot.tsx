@@ -48,7 +48,7 @@ export function CheckPlot({ c }: { c: ReworkCase }) {
         )}
       </div>
       <figcaption className="ut-small">
-        Share of the hours worked in {c.areaName} that went to fixes and slower features. Each column is a week before the rework; the block is the average of the weeks since.
+        Rework share by week before the fix, then the average since completion.
       </figcaption>
     </figure>
   );

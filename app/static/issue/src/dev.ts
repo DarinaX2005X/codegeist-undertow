@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../../../src/sample/clock';
 // Local harness for Vite dev outside Jira: answers getIssueContext by running the real engine and the real warn rule on
 // the bundled sample, so the panel is opened and shot on localhost with real numbers. Never in the production build.
 //
@@ -19,7 +20,7 @@ import { anchorOf, loadSample, sampleSettings } from '../../../src/sample';
 import { standing } from '../../../src/issue';
 import type { PanelView } from './view';
 
-const now = new Date().toISOString();
+const now = EXAMPLE_AS_OF;
 const settings = sampleSettings();
 const facts: IssueFact[] = loadSample(anchorOf(now));
 const map = computeMap(facts, settings, 'last-90d', now);

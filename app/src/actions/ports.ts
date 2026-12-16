@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../sample/clock';
 // The production binding of the action ports: Forge SQL and KVS through the shared storage layer, Jira as the viewer.
 // Kept apart from the handlers so they run in unit tests on plain memory.
 import { asApp, getAppContext, route } from '@forge/api';
@@ -48,9 +49,9 @@ export function forgeDeps(): ActionDeps {
         const facts = await repo.loadFacts('site');
         if (facts.length) return { dataset: 'site', facts, settings, readAs: state.readAs, lastSyncAt: state.lastSyncAt, projectKeys: state.projectKeys };
       }
-      const now = new Date().toISOString();
+
       const merged: Settings = sampleSettings();
-      return { dataset: 'sample', facts: loadSample(anchorOf(now)), settings: merged, projectKeys: [], sampleName: SAMPLE_PRODUCT.name };
+      return { dataset: 'sample', sampleAsOf: EXAMPLE_AS_OF, facts: loadSample(anchorOf(EXAMPLE_AS_OF)), settings: merged, projectKeys: [], sampleName: SAMPLE_PRODUCT.name };
     },
 
     async deniedProjects(_accountId, bundle) {

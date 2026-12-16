@@ -143,29 +143,31 @@ function Case({ c, host }: { c: ReworkCase; host: Host }) {
       )}
 
       <section className="ut-macro__lead">
-        <h2 className="ut-display ut-macro__verdict">{verdictHeadline(v.state, area, v.weeksAfter, v.windowWeeks)}</h2>
-        <p className="ut-lead ut-macro__sentence">{main}</p>
+        <h2 className="ut-title ut-macro__verdict">
+          {v.state === 'not_clear' && back < cost ? `${area} hasn’t broken even yet` : verdictHeadline(v.state, area, v.weeksAfter, v.windowWeeks)}
+        </h2>
       </section>
 
-      <div className="ut-macro__grid">
-        <CheckPlot c={c} />
-
-        <section className="ut-macro__ledger" aria-label="Hours back against hours it cost">
-          {waiting ? (
-            <Figure size="l" value={cost} format={hours} caption="planned cost of the rework, to be paid back by the hours the area stops losing" />
-          ) : (
-            <>
-              <Figure size="xl" value={Math.max(0, back)} format={hours} caption={`estimated back, against the ${hours(cost)}\u00a0h the rework cost`} />
+      <section className="ut-macro__ledger" aria-label="Hours back against hours it cost">
+        {waiting || v.realisedSavingsHours === undefined ? (
+          <Figure size="l" value={cost} format={hours} caption={logged ? 'logged on the epic and stories' : 'planned cost'} />
+        ) : (
+          <>
+            <Figure size="xl" value={Math.max(0, back)} format={hours} caption={`estimated time back after ${v.weeksAfter} ${v.weeksAfter===1?'week':'weeks'}`} />
+            <div className="ut-macro__goal">
               <Gauge back={back} cost={cost} />
-            </>
-          )}
-          <p className="ut-small">
-            {logged ? 'The cost is the hours logged on the epic and its stories.' : waiting ? 'Hours logged on the epic replace the estimate once work starts.' : 'No hours are logged on the epic yet, so the cost shown is the planned one.'}
-            {pay ? ` Planned payback: ${paybackWords(pay)} after the rework is done.` : ''}
-          </p>
-        </section>
-      </div>
-
+              <p className="ut-small">{logged ? 'Cost from Jira worklogs' : 'Planned cost, no worklogs yet'}</p>
+            </div>
+          </>
+        )}
+      </section>
+      <details className="ut-macro__details">
+        <summary>Weekly comparison</summary>
+        <p className="ut-body">{main}</p>
+        <CheckPlot c={c} />
+        {pay && <p className="ut-small">Planned payback in {paybackWords(pay)}.</p>}
+        <p className="ut-small">Workload or issue mix could also explain the change.</p>
+      </details>
       {caveat && (
         <Notice icon={<IconInfo size={20} />} title="Less reliable comparison">
           {caveat}
@@ -174,9 +176,7 @@ function Case({ c, host }: { c: ReworkCase; host: Host }) {
 
       <footer className="ut-macro__foot">
         <p className="ut-small">
-          {waiting
-            ? 'Workload or issue mix could also explain the change.'
-            : `${v.state === 'measuring' && check ? `The comparison closes on ${dayYear(check)}, after ${v.windowWeeks} full weeks. ` : `Compared over ${v.windowWeeks} weeks after the rework${c.reworkDoneAt ? `, since ${day(c.reworkDoneAt)}` : ''}. `}Workload or issue mix could also explain the change.`}
+          {v.state === 'measuring' && check ? `Review due ${dayYear(check)}` : c.reworkDoneAt ? `Completed ${day(c.reworkDoneAt)}` : `Review after ${v.windowWeeks} full weeks`}
         </p>
         {epic && c.epicKey && (
           <TextLink href={epic} external onClick={() => open(epic)}>

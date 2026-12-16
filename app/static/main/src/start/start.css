@@ -45,3 +45,21 @@
 .ust__lead {margin-bottom:var(--s-5);gap:var(--s-2);}
 .ust__yours {background:var(--sheet);border-radius:var(--r-2);padding:var(--s-5);}
 @container(max-width:600px){.ust-walk__sea {padding-inline:var(--s-2);}}
+
+.ust__grid {display:block;max-width:1040px; margin-inline:auto;padding-inline:32px;}
+.ust-walk__head,.ust-walk__say,.ust-walk__sea {padding:0;}
+.ust-walk__head {margin-bottom:18px;}
+.ust-walk__head h1 {flex:1;}
+.ust-walk__say {padding-block:20px;gap:16px;}
+.ust-walk__line {font:var(--t-lead);max-width:unset;}
+.ust__yours {padding:0;background:none;gap:0;}
+.ust__yours details {border-top:1px solid var(--rule); padding-bottom:8px;}
+.ust__yours details[open] {padding-bottom:24px;}
+.ust__yours summary {font-size:16px;}
+.ust-walk__sea .ut-depth-map {height:clamp(300px,44vh,490px);overflow:hidden;border-radius:10px;}
+@container(max-width:600px){
+ .ust__grid {padding-inline:16px;}
+ .ust-walk__head h1 {font-size:20px;}
+ .ust-walk__head {gap:8px;}
+ .ust-walk__dots li {width:12px;}
+}

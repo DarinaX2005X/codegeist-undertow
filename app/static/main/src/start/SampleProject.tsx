@@ -18,7 +18,7 @@ export function SampleProject({ compact = false, primary = false }: { compact?: 
     return (
       <div className="us-sample">
         <p className="ut-body">
-          <IconCheck size={16} /> The sample is in your Jira as {key}, {seed.state?.counts.issues ? `${seed.state.counts.issues.toLocaleString('en-US')} issues` : 'with its issues'}. Its keys open real issues, and a case on it creates a real epic and page.
+          <IconCheck size={16} /> The sample is in your Jira as {key}, {seed.state?.counts.issues ? `${seed.state.counts.issues.toLocaleString('en-US')} issues` : 'with its issues'}.
         </p>
         {confirm ? (
           <Notice
@@ -50,7 +50,7 @@ export function SampleProject({ compact = false, primary = false }: { compact?: 
     <div className="us-sample">
       {!compact && (
         <p className="ut-body">
-          Undertow creates a project {key} with the sample’s {SEED_SIZE.issues} issues, {SEED_SIZE.worklogs.toLocaleString('en-US')} worklogs and their links under your account. This can take several minutes. Then it reads the project back through the same path as your own projects.
+          Undertow creates {key} in Jira with {SEED_SIZE.issues} issues and {SEED_SIZE.worklogs.toLocaleString('en-US')} worklogs. Import takes several minutes.
         </p>
       )}
       {busy && <SeedBar seed={seed} />}
@@ -75,7 +75,7 @@ export function SampleProject({ compact = false, primary = false }: { compact?: 
         pending={seed.starting ? 'Starting the sample project' : busy ? seedStage(seed) : false}
         onClick={() => setReviewSeed(true)}
       >
-        {seed.phase === 'interrupted' || seed.phase === 'failed' ? 'Continue putting the sample into Jira' : 'Put the sample into my Jira'}
+        {seed.phase === 'interrupted' || seed.phase === 'failed' ? 'Resume import' : 'Import sample'}
       </Button>}
     </div>
   );

@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../../../src/sample/clock';
 // Local harness for Vite dev outside Confluence: answers getCase with real engine verdicts on the bundled sample's
 // two past cases, plus variants made by feeding the same engine other weeks. Never in the production build.
 //
@@ -19,7 +20,7 @@ import { verdict, verdictFor } from '../../../src/engine';
 import type { IssueFact, ReworkCase, WeeklyPoint } from '../../../src/engine';
 import { anchorOf, loadSample, loadSampleCases, sampleSettings } from '../../../src/sample';
 
-const now = new Date().toISOString();
+const now = EXAMPLE_AS_OF;
 const anchor = anchorOf(now);
 const settings = sampleSettings();
 const facts: IssueFact[] = loadSample(anchor);

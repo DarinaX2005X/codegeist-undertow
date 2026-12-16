@@ -24,6 +24,7 @@ export interface Bundle {
   projectKeys: string[];
   /** Sample only: the product's name, e.g. Quayside. */
   sampleName?: string;
+  sampleAsOf?: string;
 }
 
 /** Everything the handlers need from outside the engine. Production binds it to Forge SQL, KVS and Jira; tests bind it to memory. */

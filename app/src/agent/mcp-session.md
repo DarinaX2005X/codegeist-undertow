@@ -18,7 +18,7 @@ Add this remote HTTP server to your MCP client and complete Atlassian OAuth for 
 
 ## Acceptance checks
 
-Ask the same questions of the agent and client. Check that the dataset, time window, source of hours and issue keys match the app. The sample dates move with the calendar.
+Ask the same questions of the agent and client. Check that the dataset, time window, source of hours and issue keys match the app. The built-in Quayside example uses December 15, 2026 as its reference date. Imported Jira projects use the live calendar.
 
 | Request | Expected behavior |
 | --- | --- |

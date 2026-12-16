@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../../../../src/sample/clock';
 // Local harness for Vite dev outside Jira: answers the UI API in the browser by running the real engine on the bundled
 // sample, so the screens are opened and shot on localhost with real numbers. Never part of the production build
 // (client.ts imports it only behind import.meta.env.DEV).
@@ -42,10 +43,10 @@ export function forcedState(): ForcedState {
 }
 
 const now = new Date().toISOString();
-const anchor = anchorOf(now);
+const anchor = anchorOf(EXAMPLE_AS_OF);
 const settings = sampleSettings();
 const sampleFacts: IssueFact[] = loadSample(anchor);
-const siteFacts: IssueFact[] = sampleFacts.map((f) => ({ ...f, dataset: 'site' }));
+const siteFacts: IssueFact[] = loadSample(anchorOf(now)).map((f) => ({ ...f, dataset: 'site' }));
 const noHourFacts: IssueFact[] = siteFacts.map((f) => ({ ...f, slices: [] }));
 /* like a big platform project read for the first time: no bugs or incidents, nothing reopened, no worklogs,
    finished work that is not typed as features; hours only from time in progress */
@@ -62,7 +63,7 @@ function mapOf(facts: IssueFact[], tag: string, period: PeriodKey): MapResult {
   const k = `${tag}|${period}`;
   let m = mapCache.get(k);
   if (!m) {
-    m = computeMap(facts, settings, period, now);
+    m = computeMap(facts, settings, period, tag==='sample'?EXAMPLE_AS_OF:now);
     if (tag !== 'sample') m = { ...m, dataset: 'site' };
     mapCache.set(k, m);
   }
@@ -90,7 +91,7 @@ const fail = <T>(code: Extract<ApiResponse<T>, { ok: false }>['error']['code'], 
 });
 
 function sampleCases(): ReworkCase[] {
-  return loadSampleCases(anchor).map((c) => ({ ...c, verdict: verdictFor(c, sampleFacts, settings, now) }));
+  return loadSampleCases(anchor).map((c) => ({ ...c, verdict: verdictFor(c, sampleFacts, settings, EXAMPLE_AS_OF) }));
 }
 
 function overview(s: ForcedState): Overview {

@@ -128,16 +128,12 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
             </button>
           ))}
         </div>
-        <p className="ut-small ut-cross__legend">
-          <span>Depth in hours<span> · Layers show issue contributions</span></span>
-          <span>Select a category to inspect issues</span>
-        </p>
       </div>
       <div className="ut-cross__evidence" id={id + 'details'} aria-live="polite">
         <header>
           <h2 className="ut-heading">{chosen.name}</h2>
           <span className="ut-fig-l">{pct}%</span>
-          <p className="ut-small">{n} {n === 1 ? 'issue' : 'issues'} · {fmtH(chosen.hours)} of {fmtH(area.lostHours)} h combined</p>
+          <p className="ut-small">{n} {n === 1 ? 'issue' : 'issues'}</p>
         </header>
         {n > 0 ? (
           <>
@@ -148,7 +144,7 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
                 <span title={row.summary}>{row.summary}</span>
               </li>)}
             </ol>
-            {chosen.kind === 'feature' && <p className="ut-small">Only time above the typical feature elsewhere counts here. The gap is an estimate.</p>}
+            {chosen.kind === 'feature' && <p className="ut-small">Estimated time above the median elsewhere.</p>}
             <Button variant="secondary" onClick={() => onOpen(chosen.kind, chosen.name)}>
               {n > top.length ? 'View all ' + n + ' issues' : 'View issue details'}
             </Button>

@@ -49,7 +49,7 @@ export function makeHandlers(deps: ActionDeps): Handlers {
   async function open(payload: { context?: { accountId?: unknown } }, needIdentity: boolean): Promise<{ ok: true; o: Open } | { ok: false; result: ActionResult<never> }> {
     const b = await deps.loadBundle();
     const base = await deps.appBase(b);
-    const o: Open = { b, base, now: deps.now(), ...(accountIdOf(payload) ? { accountId: accountIdOf(payload) } : {}) };
+    const o: Open = { b, base, now: b.dataset === 'sample' ? b.sampleAsOf ?? deps.now() : deps.now(), ...(accountIdOf(payload) ? { accountId: accountIdOf(payload) } : {}) };
     if ((needIdentity || b.dataset === 'site') && !o.accountId) {
       return { ok: false, result: failure(o, 'FORBIDDEN', 'Undertow could not tell who is asking, so it cannot answer. Ask again from Jira or from a signed-in client.') };
     }
@@ -459,7 +459,8 @@ export function makeHandlers(deps: ActionDeps): Handlers {
     }
     if (area && area.id === NO_AREA.id) area = undefined;
 
-    const since = new Date(toMs(o.now) - 3_600_000).toISOString();
+    const createdAt = deps.now();
+    const since = new Date(toMs(createdAt) - 3_600_000).toISOString();
     const recent = (await deps.listNotes(o.b.dataset)).filter((n) => n.authorId === accountId && n.createdAt > since).length;
     if (recent >= NOTE_RATE_PER_HOUR) return failure(o, 'RATE_LIMITED', `You have logged ${recent} notes in the last hour. Wait a little before adding more.`);
 
@@ -475,7 +476,7 @@ export function makeHandlers(deps: ActionDeps): Handlers {
       hours,
       note: note.value,
       authorId: accountId,
-      createdAt: o.now,
+      createdAt,
       source: /mcp/i.test(moduleKey) ? 'mcp' : 'rovo',
     };
     await deps.stageNote(row);

@@ -1,10 +1,10 @@
 <picture>
   <source media="(max-width: 640px)" srcset="docs/readme/narrow.svg">
-  <img src="docs/readme/cover.svg" width="100%" alt="Undertow — Will this fix pay for itself? Test the numbers in Jira.">
+  <img src="docs/readme/cover.svg" width="100%" alt="Undertow. Will this fix pay for itself? Test the numbers in Jira.">
 </picture>
 
 <p align="center">
-Undertow helps engineering leads decide which recurring Jira problems deserve a sprint. It separates time spent on fixes from an estimate of extra effort on features. Inspect the issues, price a repair and see how much time it needs to save. After delivery, check whether the team earned those hours back.
+Undertow maps the hours your team spends fixing recurring Jira problems. Check the issues behind each estimate, then test whether a repair could save more time than it costs. Turn the proposal into a Jira epic and see how much time the team earns back after delivery.
 </p>
 
 <p align="center">
@@ -14,16 +14,21 @@ Undertow helps engineering leads decide which recurring Jira problems deserve a 
   <a href="#try-the-sample">Try the sample</a> · <a href="#check-a-finished-fix">Results</a> · <a href="#how-the-numbers-work">Calculations</a> · <a href="#run-locally">Local setup</a> · <a href="#install-on-forge">Forge</a> · <a href="#verify-the-app">Verification</a>
 </p>
 
-![Quayside sample showing nine areas on a rework map and a 13-week Payments forecast at 50% recovery](docs/readme/map.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/map.png">
+  <img src="docs/readme/recovery.webp" width="100%" alt="Lowering expected recovery for Payments from 50% to 11% changes the forecast from 40.7 hours ahead to 39.4 hours short.">
+</picture>
+
+<p align="center"><sub>Recorded in the local app with the Quayside sample. <a href="docs/readme/map.png">Open the still image</a></sub></p>
 
 ## Try the sample
 
-Open **Jira → Apps → Undertow** on a site where the app is installed, or [start the local preview](#run-locally). Choose **Sample: Quayside** and **Last 90 days**. The synthetic history moves with the calendar. The examples below use the window ending December 15, 2026. Exploring and copying a proposal leaves Jira unchanged.
+Open **Jira → Apps → Undertow** or [start the local preview](#run-locally). Choose **Sample** and **Last 90 days**. The built-in Quayside example always ends on December 15, 2026. Connected Jira projects and imported samples use live dates. You can explore and copy a proposal without writing to Jira.
 
-1. Select **Payments**. Switch between **Fixes** and **Feature gap**. Of the 281.9 h combined, 145.8 h went to fixes and an estimated 136.1 h reflects a difference in feature effort. The darker contours help locate peaks. Only the labelled areas represent measurements.
-2. Select **Inspect 22 issues**. Open **Feature delays** to see which features contribute to the estimate. Trace the other 145.8 h to bugs and incidents. Worklogs account for 81% of the combined hours in this example.
-3. Move **Potential time recovered** from 50% to 11%. A proposed 62 h fix changes from **40.7 h ahead** to **39.4 h short** by week 13. At the lower rate, the team should cut scope or gather stronger evidence before committing.
-4. Choose **Build the case**. Open a story to inspect the issue keys. Change its estimate, choose a review window and press **Copy proposal**. This copies the selected scenario. The full comparison target remains the reference for the Jira epic.
+1. Select **Payments**. Switch from **All rework** to **Fixes** or **Est. feature gap** to see what makes up the 281.9 h total. Fixes account for 145.8 h. Extra effort on features accounts for an estimated 136.1 h.
+2. Move **Expected recovery** from 50% to 11%. A 62 h repair goes from **40.7 h ahead** to **39.4 h short** by week 13. Open the break-even calculation to check the assumptions.
+3. Select **Inspect 22 issues**. Choose **Feature delays** or **Bugs** to see the contributing Jira issues. Worklogs account for 81% of the combined hours.
+4. Choose **Build the case**. Open a story, change its estimate and watch the break-even point move. Adjust the review window in the settings below the stories. **Copy proposal** uses your scenario. A Jira epic uses the full savings target.
 
 <p align="center">
   <a href="docs/readme/issues.png"><img width="49%" src="docs/readme/issues.png" alt="Payments by category with three contributing issues for the feature gap"></a>
@@ -33,13 +38,13 @@ Open **Jira → Apps → Undertow** on a site where the app is installed, or [st
 
 ## Check a finished fix
 
-Open **Cases → Checkout**. The sample team spent 170.5 h on CHK-887. After completion, the share of hours going to fixes and slower features fell by 67%, yet estimated savings covered only 9% of the cost. Another 155 h would be needed to break even. Undertow keeps the result open.
+Open **Cases → Checkout**. The sample team spent 170.5 h on CHK-887. After completion, the share of hours going to fixes and slower features fell by 67%, yet estimated savings covered only 9% of the cost. Another 155 h would be needed to break even. Open **Weekly comparison** for the evidence or **Epic CHK-887 and stories** for the original scope.
 
 ![Checkout after eight weeks, showing 15.5 hours recovered against 170.5 hours invested](docs/readme/checkout.png)
 
 ## How the numbers work
 
-The [calculation engine](app/src/engine) is deterministic. Sample and synced histories use the same rules.
+The [calculation engine](app/src/engine) applies the same rules to sample and synced histories. The map draws contours between areas to show relative depth. Only the labelled areas have measured or estimated values.
 
 | Measure | Rule |
 | --- | --- |
@@ -62,7 +67,7 @@ npm ci
 npm run dev:main
 ~~~
 
-Open [the sample map](http://127.0.0.1:5301/#/?dataset=sample&period=last-90d) or [the quick tour](http://127.0.0.1:5301/#/start?dataset=sample&period=last-90d). No credentials are needed. The local adapter simulates Jira, Confluence and Forge persistence. Reload to reset its in-memory records.
+Open [the sample map](http://127.0.0.1:5301/#/?dataset=sample&period=last-90d) or [the quick tour](http://127.0.0.1:5301/#/start?dataset=sample&period=last-90d). No credentials are needed. The local adapter simulates Jira, Confluence and Forge storage. Reload to reset the simulated records. To refresh the capture, run [readme-media.py](app/scripts/readme-media.py) with Python Playwright and Chrome, then run the FFmpeg command it prints.
 
 To inspect either embedded view with the local sample, start its own server in a second terminal from **app/**. The local harness replaces the host, so links into Jira still need a real installation.
 

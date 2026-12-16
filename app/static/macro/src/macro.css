@@ -30,3 +30,16 @@
   .ut-macro__grid { grid-template-columns: 1fr; gap: var(--s-5); }
   .ut-macro__plotbox { height: 160px; }
 }
+
+.ut-macro__ledger {display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:28px;}
+.ut-macro__details {border-block:1px solid var(--rule);}
+.ut-macro__details summary {font:var(--t-body);cursor:pointer;padding:16px 0;}
+.ut-macro__details summary:hover {color:var(--sea-6);}
+.ut-macro__details[open] {padding-bottom:16px;}
+.ut-macro__details p {margin-bottom:12px;}
+.ut-macro__goal p {margin-top:12px;}
+.ut-macro__ledger .ut-figure__num {color:var(--sea-6);}
+@media(max-width:560px){
+ .ut-macro__ledger {grid-template-columns:1fr;gap:12px;}
+ .ut-macro__gauge {margin-top:28px;}
+}

@@ -38,8 +38,8 @@ export function WeekStrip({ weeks, areaName, now = Date.now() }: { weeks: AreaRe
         )}
       </div>
       <figcaption className="ut-small">
-        Combined hours, last {list.length} weeks. The line is the weekly average, {hours(avg)} h
-        {partial ? '. The last column is this week so far' : ''}.
+        {list.length} weeks averaging {hours(avg)} h
+        {partial ? '. Final week incomplete' : ''}.
       </figcaption>
     </figure>
   );

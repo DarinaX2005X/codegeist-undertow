@@ -39,8 +39,11 @@ export function SettingsScreen() {
 
   useEffect(() => {
     if (!s.query.get('section')) return;
-    document.getElementById(`us-${s.query.get('section')}`)?.scrollIntoView({ block: 'start' });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const section = document.getElementById(`us-${s.query.get('section')}`);
+    const group = section?.closest('details');
+    if (group) group.open = true;
+    section?.scrollIntoView({ block: 'start' });
+  }, [s.query]);
 
   const changed = (Object.keys(draft) as (keyof Settings)[]).filter((k) => k !== 'version' && !same(draft[k], base[k]));
   const reads = changed.some((k) => READS.includes(k));
@@ -57,7 +60,7 @@ export function SettingsScreen() {
       setBase(r.data);
       setDraft(r.data);
       setConflict(null);
-      setSaved(reads ? 'Saved. Undertow is reading your Jira again; the map updates when it is done.' : 'Saved.');
+      setSaved(reads ? 'Saved. Syncing Jira…' : 'Saved.');
       s.refreshOverview();
     } else if (r.error.code === 'VERSION_CONFLICT' && r.error.current) setConflict(r.error.current);
     else setError(r.error);
@@ -69,17 +72,17 @@ export function SettingsScreen() {
   return (
     <main className="ut-page us" aria-labelledby="us-title">
       <header className="us__lead ut-gutter">
-        <h1 className="ut-title" id="us-title">Jira analysis settings</h1>
-        <p className="ut-lead-text">This installation supports one private analysis. The first person to save settings owns the map. Shared Jira issues and Confluence pages keep their own permissions.</p>
+        <h1 className="ut-display" id="us-title">Jira settings</h1>
+        <p className="ut-lead-text">The first person to save settings owns the private map. Jira and Confluence keep their own permissions.</p>
       </header>
 
       <div className="us__body ut-gutter">
-        <Section id="projects" title="Projects to analyse" why="Undertow reads their issues, worklogs and status history as you, so only projects you can open are listed. Nothing is written to them.">
+        <Section id="projects" title="Projects to analyse" why="Read-only access to issues, worklogs and status history.">
           <Projects list={projects.status === 'ok' ? projects.data : null} failed={projects.status === 'error' ? projects.error.message : null} value={draft.projectKeys} onChange={(v) => set('projectKeys', v)} />
           <ScopeLine scope={scope} lookback={draft.lookbackDays} />
         </Section>
 
-        <Section id="lookback" title="How far back" why={`Undertow reads issues updated in this window, at most ${n(p?.cap ?? 5000)} of them, the most recently updated first. A longer window gives steadier feature comparisons and the earlier quarters.`}>
+        <Section id="lookback" title="History" why={`Up to ${n(p?.cap ?? 5000)} issues, most recently updated first.`}>
           <Segmented
             label="Look back"
             value={String(LOOKBACKS.includes(draft.lookbackDays) ? draft.lookbackDays : 'other')}
@@ -90,15 +93,18 @@ export function SettingsScreen() {
           {quiet?.lastActivity && <QuietProjects p={quiet} draft={draft} set={set} />}
         </Section>
 
-        <Section id="areas" title="Areas of the product" why="Every number on the map belongs to an area. Undertow finds areas in components, parent epics or labels; issues with none go to “No area”, which the map shows, never hides.">
+        <Section id="areas" title="Group issues by" why="Unmatched issues appear under “No area”.">
           <Areas draft={draft} set={set} scope={p} />
         </Section>
 
-        <Section id="kinds" title="How to classify work" why="Count bugs, incidents and reopened work as fixes. Compare features against typical effort elsewhere. Select the issue types and labels your team uses.">
+        <details className="us-more"><summary>Issue types and labels</summary>
+        <Section id="kinds" title="How to classify work" why="Bugs, incidents and reopened work count as fixes.">
           <Kinds draft={draft} set={set} scope={scope} />
         </Section>
 
-        <Section id="period" title="Period and the check after" why="The period the map opens with, and how many weeks after a rework Undertow judges whether it paid off.">
+        </details>
+        <details className="us-more" open={!!rateErr || undefined}><summary>Periods, costs and publishing</summary>
+        <Section id="period" title="Periods" why="Reviews use full weeks after completion.">
           <div className="us__pair">
             <Choose
               label="The map opens on"
@@ -109,12 +115,12 @@ export function SettingsScreen() {
             <div className="ut-field">
               <span className="ut-label">Check a rework after</span>
               <Segmented label="Weeks after the rework" value={String(draft.afterWindowWeeks)} onChange={(v) => set('afterWindowWeeks', Number(v))} options={[4, 6, 8, 12].map((w) => ({ id: String(w), label: `${w} weeks` }))} />
-              <p className="ut-small">A longer window provides more evidence. Large changes in workload can still make a comparison inconclusive.</p>
+
             </div>
           </div>
         </Section>
 
-        <Section id="money" title="Money" why="Undertow counts in hours. With an hourly cost, cases and pages show money beside the hours; nothing else changes.">
+        <Section id="money" title="Costs" why="Show costs alongside hours in proposals and pages.">
           <div className="us__pair us__pair--rate">
             <Field
               label="Hourly cost of an engineer"
@@ -129,13 +135,16 @@ export function SettingsScreen() {
           </div>
         </Section>
 
-        <Section id="where" title="Where cases go" why="The defaults the case builder starts from. You can choose others each time.">
+        <Section id="where" title="Where cases go" why="You can change the destination for each case.">
           <Where draft={draft} set={set} projects={projects.status === 'ok' ? projects.data : []} />
         </Section>
 
-        <Section id="sample" title="The sample project" why="The sample can live in your Jira as a real project, so its keys open real issues and a case on it creates a real epic and page.">
+        </details>
+        <details className="us-more"><summary>Sample project</summary>
+        <Section id="sample" title="Quayside" why="Import to create real epics from the sample.">
           <SampleProject />
         </Section>
+        </details>
       </div>
 
       <div className="us__bar" data-dirty={changed.length > 0 || undefined}>
@@ -150,9 +159,9 @@ export function SettingsScreen() {
                     <IconCheck size={16} /> {saved}
                   </>
                 ) : changed.length ? (
-                  `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} not saved yet${reads ? '. Saving reads the chosen projects again, as you; the current map stays until the new one is ready.' : '.'}`
+                  `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} not saved yet${reads ? '. Saving starts a new sync.' : '.'}`
                 ) : (
-                  'Everything here is saved.'
+                  'No pending changes'
                 )}
               </p>
               {error && <p className="ut-field__error">{error.message} Your changes are still here.</p>}
@@ -163,7 +172,7 @@ export function SettingsScreen() {
                   </Button>
                 )}
                 <Button variant="primary" disabled={!changed.length || !!rateErr || (changed.includes('projectKeys') && !draft.projectKeys.length && !base.projectKeys.length)} pending={saving ? 'Saving' : false} onClick={() => save()}>
-                  {reads ? 'Save and read Jira again' : 'Save'}
+                  {reads ? 'Save and sync' : 'Save'}
                 </Button>
                 {saved && reads && (
                   <Button variant="secondary" onClick={() => s.setDataset('site')}>
@@ -199,7 +208,8 @@ function Projects({ list, failed, value, onChange }: { list: ProjectInfo[] | nul
   if (!list) return <p className="ut-small">Reading the projects you can open</p>;
   if (!list.length) return <p className="ut-body ut-quiet">You cannot open any Jira project on this site yet, so there is nothing to analyse.</p>;
   const sorted = [...list].sort((a, b) => Number(value.includes(b.key)) - Number(value.includes(a.key)) || Number(b.key === 'PLAT') - Number(a.key === 'PLAT'));
-  const shown = all ? sorted : sorted.slice(0, 8);
+  const limit = Math.max(4,value.length);
+  const shown = all ? sorted : sorted.slice(0, limit);
   const toggle = (k: string) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
   return (
     <div className="us-projects">
@@ -212,7 +222,7 @@ function Projects({ list, failed, value, onChange }: { list: ProjectInfo[] | nul
                 <span className="ut-body">{p.name}</span>
                 <span className="ut-small">
                   {p.key}
-                  {p.key === 'PLAT' ? ', Atlassian’s sample project on every demo site' : p.key === 'TIDE' ? ', the Undertow sample in your Jira' : ''}
+                  {p.key === 'TIDE' ? ', the Undertow sample in your Jira' : ''}
                 </span>
               </span>
               {p.issueCount !== undefined && (
@@ -224,7 +234,7 @@ function Projects({ list, failed, value, onChange }: { list: ProjectInfo[] | nul
           </li>
         ))}
       </ul>
-      {list.length > 8 && (
+      {list.length > limit && (
         <Button variant="quiet" onClick={() => setAll((a) => !a)}>
           {all ? 'Show fewer projects' : `Show all ${list.length} projects`}
         </Button>
@@ -477,7 +487,7 @@ function Where({ draft, set, projects }: { draft: Settings; set: <K extends keyo
       ) : (
         <div className="ut-field">
           <span className="ut-label">Confluence space for pages</span>
-          <p className="ut-small">Confluence is not connected to Undertow on this site. Cases still create the epic and stories; the page waits until Confluence is connected (Apps, Undertow, in Jira).</p>
+          <p className="ut-small">Connect Confluence to publish case pages. You can still create Jira epics.</p>
         </div>
       )}
     </div>

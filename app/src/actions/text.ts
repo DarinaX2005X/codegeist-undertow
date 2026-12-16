@@ -38,7 +38,8 @@ export function datasetLead(b: Bundle): string {
 
 /** Said once at the end of an answer about the sample, so nobody mistakes it for their own data. */
 export function sampleNote(b: Bundle): string {
-  return b.dataset === 'sample' ? ' This is the sample product, not your projects: your own Jira has not been analysed in Undertow yet.' : '';
+  if (b.dataset !== 'sample') return '';
+  return b.sampleAsOf ? ` Quayside sample as of ${b.sampleAsOf.slice(0,10)}.` : ' This is the sample product, not your projects: your own Jira has not been analysed in Undertow yet.';
 }
 
 export function syncNote(b: Bundle): string {

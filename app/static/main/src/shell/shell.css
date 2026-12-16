@@ -70,3 +70,16 @@ body { background: var(--field); }
   .ut-shell__home .ut-logo svg {width:20px;height:20px;}
   .ut-shell__tools .ut-menu {right:auto;left:0;min-width:min(300px,90vw);}
 }
+
+.ut-shell__tools .ut-chip__note {display:none;}
+.ut-shell__tools .ut-chip {height:40px;}
+.ut-shell__tools .ut-seg {min-height:40px;}
+@container (max-width:600px) {
+  .ut-shell__bar {padding-block:9px;row-gap:6px;}
+  .ut-shell__tools .ut-seg {grid-column:auto;min-width:0;}
+  .ut-shell__tools .ut-seg__opt {padding-inline:4px;}
+  .ut-shell__tools .ut-picker {grid-column:auto;}
+  .ut-shell__tools .ut-chip {gap:4px; padding-inline:6px;}
+  .ut-shell__tools .ut-chip .ut-icon:first-child {display:none;}
+  .ut-shell__tools .ut-menu {left:auto;right:-40px;}
+}

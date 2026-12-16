@@ -84,8 +84,7 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
 
   const [recovery, setRecovery] = useState(() => recoveryFrom(s.query.get('recovery')));
   const delta = prevHours !== null ? r1(a.leak.hours - prevHours) : null;
-  const ranked = map?.areas.filter(x => x.area.id !== NO_AREA_ID) ?? [];
-  const rank = ranked.filter(x => x.leak.hours > a.leak.hours).length + 1;
+
   const where = noArea ? 'in issues with no area' : `in ${a.area.name}`;
   const open = (r: Omit<ReceiptsRequest, 'area'>) => () => setReceipts({ area: kit, ...r });
   const all: LossKind[] = ['bug', 'incident', 'reopened', 'feature'];
@@ -93,21 +92,18 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
   return (
     <main className="ut-page ut-area" aria-labelledby="ut-area-title">
       <div className="ut-gutter">
-        <Crumbs name={a.area.name} />
+
         <div className="ut-area__main">
           {token && <Draft key={token} token={token} areaId={a.area.id} onSaved={onSaved} />}
           <header className="ut-area__intro">
             <div>
               <h1 id="ut-area-title" className="ut-display">{a.area.name}</h1>
-              <p className="ut-small">
-                {map && rangeText(map.period.from, map.period.to)}
-                {!noArea && ranked.length > 1 && a.leak.hours > 0 && ` · #${rank} of ${ranked.length} by combined hours`}
-              </p>
+              <p className="ut-small">{map && rangeText(map.period.from, map.period.to)}</p>
             </div>
             <div>
               <div className="ut-area__reading">
                 <span className="ut-fig-l">{fmtH(a.leak.hours)} h</span>
-                <span className="ut-heading">combined</span>
+                <span className="ut-heading">of rework</span>
                 {delta !== null && <span className="ut-fig-s" data-change={Math.sign(delta)}>
                   {delta === 0 ? 'Unchanged' : `${delta > 0 ? '+' : '−'}${fmtH(Math.abs(delta))} h`} vs {prevLabel}
                 </span>}
@@ -131,6 +127,7 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
             <p className="ut-body ut-quiet">No hours associated with fixes or slower features {where} {phrase}.</p>
           )}
           {!noArea && <CaseAction areaName={a.area.name} areaId={a.area.id} plan={plan} recovery={recovery} setRecovery={setRecovery} />}
+          <details className="ut-research"><summary>Weekly hours and related fixes</summary>
           <div className="ut-area__research">
             <section className="ut-area__section" aria-labelledby="ut-weeks">
               <h2 className="ut-heading" id="ut-weeks">Combined hours each week</h2>
@@ -156,13 +153,17 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
               </button>
             )}
           </div>
-          <section className="ut-area__section" aria-labelledby="ut-tax">
-            <h2 className="ut-heading" id="ut-tax">How long do features take?</h2>
+          </details>
+          <details className="ut-research"><summary>Feature estimates</summary>
+          <section className="ut-area__section">
+
             <p className="ut-body ut-area__prose">{taxSentence(a.featureTax, a.area.name)}</p>
             {a.featureTax.status === 'clear' && a.featureTax.medianHoursRest !== undefined && kit.features.length > 0 && (
               <FeatureTax area={kit} productMedian={a.featureTax.medianHoursRest} keyLink={s.issueLink} />
             )}
           </section>
+          </details>
+          <details className="ut-research"><summary>Reviewers, notes and past cases</summary>
           <section className="ut-area__section" aria-labelledby="ut-code">
             <h2 className="ut-heading" id="ut-code">Who could review the work?</h2>
             <DevBlock dev={dev.status === 'ok' ? dev.data : null} failed={dev.status === 'error'} />
@@ -205,6 +206,7 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
               </ul>
             </section>
           )}
+          </details>
         </div>
       </div>
       {receipts && <ReceiptsSheet req={receipts} onClose={() => setReceipts(null)} />}
@@ -230,35 +232,31 @@ function CaseAction({ areaName, areaId, plan, recovery, setRecovery }: {
   );
   if (plan.status !== 'ok' || !plan.data.paybackWeeks) return (
     <div className="ut-area__fallback">
-      <p className="ut-body">A proposal needs evidence that fixes and slower features account for a larger share of hours here than the median elsewhere. We don’t have that evidence yet.</p>
+      <p className="ut-body">No proposal yet. The share of rework here is within the typical range.</p>
       <RovoQuestion name={areaName} />
     </div>
   );
 
   const p = plan.data;
-  const { budget, balance, gap } = quarterBudget({plan: p, recovery});
+  const {balance,gap} = quarterBudget({plan: p, recovery});
   return (
     <section className="ut-area__scenario" aria-label="Rework proposal">
-      <div>
-        <h2 className="ut-heading">Can a fix pay off in 13 weeks?</h2>
-        <p className="ut-small">Matching the median share in other areas could free {fmtH(p.savingsPerWeek.mid)} h a week.</p>
-        <label className="ut-label">
-          <span>Share of potential savings recovered</span>
-          <span className="ut-fig-m">{recovery}%</span>
-          <input type="range" min="1" max="100" value={recovery} aria-valuetext={recovery + '%'} aria-label="Share of potential savings recovered" onChange={e => setRecovery(Number(e.target.value))} />
-        </label>
+      <div className="ut-forecast">
+        <label htmlFor="ut-area-rate">Expected recovery <b>{recovery}%</b></label>
+        <div className="ut-depth-range">
+          <input id="ut-area-rate" type="range" min="1" max="100" value={recovery} aria-valuetext={recovery + '%'}
+            style={{backgroundSize:(recovery-1)/99*100+'% 6px'}} onChange={e => setRecovery(Number(e.target.value))}/>
+        </div>
       </div>
       <div aria-live="polite" aria-atomic="true">
-        <p className="ut-small">Estimated balance after 13 weeks</p>
+        <p className="ut-small">13-week forecast</p>
         <p className="ut-fig-l" data-change={-Math.sign(gap)}>{balance}</p>
-        <p className="ut-body">{fmtH(budget)} h back − {fmtH(p.costHours)} h to fix</p>
       </div>
       <div className="ut-area__actions">
         <Button variant="primary" onClick={() => s.navigate(PATHS.buildCase(areaId) + '?recovery=' + recovery)}>
-          Build the case for {areaName}
+          Build the case
         </Button>
         <RovoQuestion name={areaName} />
-        <p className="ut-small">Preview the epic before creating it in Jira.</p>
       </div>
     </section>
   );

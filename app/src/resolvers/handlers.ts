@@ -88,7 +88,7 @@ export function makeHandlers(svc: Services): Handlers {
   const casesOf = async (dataset: 'sample' | 'site', user: Settings, accountId: string): Promise<ReworkCase[]> => {
     await svc.migrate();
     const stored = (await svc.repo.listCases(dataset)).filter(c => c.createdBy === accountId);
-    return dataset === 'sample' ? [...bundledCases(svc.now(), user), ...stored] : stored;
+    return dataset === 'sample' ? [...bundledCases(user), ...stored] : stored;
   };
 
   const confluenceConnected = async (accountId: string): Promise<boolean> => {
@@ -226,7 +226,7 @@ export function makeHandlers(svc: Services): Handlers {
       if (!area) throw new ApiFailure('AREA_NOT_FOUND', `There is no area “${areaId}” in this map.`, { candidates: a.map.areas.slice(0, 8).map((x) => x.area.id) });
       const similarCases = (await casesOf(dataset, a.view.userSettings, accountId)).filter((c) => c.areaId === areaId);
       const stored = (await svc.repo.listDebtNotes(dataset, areaId)).filter(n => n.authorId === accountId);
-      const notes: DebtNote[] = a.view.source === 'bundled' || dataset === 'sample' ? [...bundledNotes(svc.now()).filter((n) => n.areaId === areaId), ...stored] : stored;
+      const notes: DebtNote[] = a.view.source === 'bundled' || dataset === 'sample' ? [...bundledNotes().filter((n) => n.areaId === areaId), ...stored] : stored;
       const view: AreaView = { ...area, similarCases, debtNotes: notes };
       return view;
     },
@@ -451,7 +451,7 @@ export function makeHandlers(svc: Services): Handlers {
       if (typeof id !== 'string' || !id || id.length > 80) throw new ApiFailure('INVALID_INPUT', 'Which case?');
       await svc.migrate();
       const user = (await viewDataset(svc, 'sample', accountId)).userSettings;
-      const bundled = bundledCases(svc.now(), user).find((c) => c.caseId === id);
+      const bundled = bundledCases(user).find((c) => c.caseId === id);
       if (bundled) return bundled;
       const stored = await svc.repo.getCase(id);
       if (!stored) throw new ApiFailure('INVALID_INPUT', 'That case does not exist, or it was removed.');
@@ -485,7 +485,7 @@ export function makeHandlers(svc: Services): Handlers {
       const c = await svc.repo.getCase(id);
       if (!c) {
         const user = await loadSettings(svc.kv);
-        if (bundledCases(now, user).some((x) => x.caseId === id)) throw new ApiFailure('INVALID_INPUT', 'The sample’s past cases are fixed examples. Build a case on your own data to mark it done.');
+        if (bundledCases(user).some((x) => x.caseId === id)) throw new ApiFailure('INVALID_INPUT', 'The sample’s past cases are fixed examples. Build a case on your own data to mark it done.');
         throw new ApiFailure('INVALID_INPUT', 'That case does not exist, or it was removed.');
       }
       assertOwner(accountId, c.createdBy);

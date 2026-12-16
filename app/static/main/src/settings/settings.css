@@ -96,3 +96,11 @@
   .us__buttons .ut-btn { width: 100%; }
   .us-areas__labels { padding-left: 0; }
 }
+
+.us__lead {margin-bottom:24px;}
+.us__section {padding-block:22px;}
+.us-more {border-top:1px solid var(--rule);}
+.us-more summary,.ust__yours summary {font:var(--t-heading); color:var(--text-2); padding-block:20px;cursor:pointer;}
+.us-more summary:hover,.ust__yours summary:hover {color:var(--sea-6);}
+.us-more .us__section {border:0;}
+.us__say .ut-small {font-size:15px;}

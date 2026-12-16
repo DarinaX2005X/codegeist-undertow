@@ -281,3 +281,19 @@
 }
 .ut-note-draft { padding: var(--s-5); overflow-wrap: anywhere; display: flex; gap: var(--s-3); flex-wrap: wrap; }
 .ut-note-draft p, .ut-note-draft h2 { flex-basis: 100%; }
+
+.ut-cross__plot {--foot:18px;}
+.ut-cross__name {font-size:15px;}
+.ut-area__scenario {background:none; border:0; padding-inline:0;gap:var(--s-6);}
+.ut-area__scenario .ut-forecast {margin:0;}
+.ut-area__scenario .ut-forecast label {display:flex;justify-content:space-between;align-items:baseline;margin:0;}
+.ut-area__scenario .ut-forecast input {height:42px;}
+.ut-area__scenario .ut-forecast b {color:var(--sea-6);}
+.ut-area__main .ut-research {border-top:1px solid var(--rule); margin-top:-18px;}
+.ut-research summary {cursor:pointer; padding-block:15px; color:var(--text-2); font:550 17px/1.4 var(--font);}
+.ut-research summary:hover {color:var(--sea-6);}
+.ut-research section {padding-bottom:var(--s-5);}
+@container(max-width:600px) {
+  .ut-area__scenario {gap:12px;padding-block:4px 20px;}
+  .ut-cross__name {font-size:13px;}
+}

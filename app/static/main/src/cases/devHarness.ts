@@ -1,3 +1,4 @@
+import { EXAMPLE_AS_OF } from '../../../../src/sample/clock';
 // Dev only (imported by api/dev.ts, never in the production build): the case, settings and first-run calls on localhost,
 // answered by the real engine on the bundled sample. Building a case, seeding the sample and reading a job advance with
 // the clock, step by step, so every state can be watched. Force a state with these address parameters:
@@ -134,8 +135,8 @@ function advance(b: Built, now: string): ReworkCase {
 }
 
 function sampleCases(ctx: HarnessCtx): ReworkCase[] {
-  const anchor = anchorOf(ctx.now);
-  const rows = loadSampleCases(anchor).map((c) => ({ ...c, verdict: verdictFor(c, ctx.sampleFacts, ctx.settings, ctx.now) }));
+  const anchor = anchorOf(EXAMPLE_AS_OF);
+  const rows = loadSampleCases(anchor).map((c) => ({ ...c, verdict: verdictFor(c, ctx.sampleFacts, ctx.settings, EXAMPLE_AS_OF) }));
   if (param('cases') !== 'all') return rows;
   const base = rows[0]!;
   const week = 7 * 86_400_000;
@@ -146,9 +147,9 @@ function sampleCases(ctx: HarnessCtx): ReworkCase[] {
       caseId: id,
       baseline: { weeks: base.baseline.weeks.map((w) => ({ ...w, leak: w.leak * (scale?.leak ?? 1), all: w.all * (scale?.all ?? 1) })) },
     };
-    return { ...row, verdict: verdictFor(row, ctx.sampleFacts, ctx.settings, ctx.now) };
+    return { ...row, verdict: verdictFor(row, ctx.sampleFacts, ctx.settings, EXAMPLE_AS_OF) };
   };
-  const nowMs = Date.parse(ctx.now);
+  const nowMs = Date.parse(EXAMPLE_AS_OF);
   return [
     extra('dev-case-waiting', { createdAt: iso(nowMs - 2 * 86_400_000), reworkDoneAt: undefined, actualCostHours: undefined, epicKey: 'CHK-951', storyKeys: ['CHK-952', 'CHK-953', 'CHK-954'] }),
     extra('dev-case-measuring', { createdAt: iso(nowMs - 6 * week), reworkDoneAt: iso(nowMs - 3 * week), epicKey: 'CHK-931', storyKeys: ['CHK-932', 'CHK-933'] }),

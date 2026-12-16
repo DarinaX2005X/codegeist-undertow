@@ -156,7 +156,6 @@ export function Balance({ b, areaName }: { b: HoursBalance; areaName: string }) 
       <div className="uc-tally">
         <div><span className="ut-small">{b.costIsPlanned ? 'Estimated cost' : 'Rework cost'}</span><b>{fmtH(b.cost)} h</b></div>
         <div><span className="ut-small">Estimated time back</span><b>{fmtH(b.back)} h</b></div>
-        <div><span className="ut-label">{b.back < b.cost ? 'To break even' : 'Above cost'}</span><b>{fmtH(Math.abs(b.cost - b.back))} h</b></div>
       </div>
       {b.costIsPlanned && <p className="ut-small">No hours logged on the epic yet. The comparison uses the estimate.</p>}
     </div>
@@ -242,7 +241,7 @@ export function CheckPlot({
       <figcaption className="uc-plot__axis">
         <span className="ut-small">{before[0] ? label(before[0].weekStart) : ''}</span>
         <span className="ut-small uc-plot__what">
-          Each column shows one week. Deeper bars mean more time lost.
+          Rework share by week
           {loadingAfter ? ' Adding up the weeks since the rework.' : ''}
         </span>
         <span className="ut-small">{after.length ? label(after[after.length - 1]!.weekStart) : ''}</span>

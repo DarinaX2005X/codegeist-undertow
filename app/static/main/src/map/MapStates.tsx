@@ -20,7 +20,7 @@ export function MapStateScreen({ kind, job, message, onRetry }: { kind: Kind; jo
     </Button>
   );
   const settings = (label: string) => (
-    <Button variant="secondary" onClick={() => s.navigate(PATHS.settings)}>
+    <Button variant="primary" onClick={() => s.navigate(PATHS.settings)}>
       {label}
     </Button>
   );
@@ -33,12 +33,12 @@ export function MapStateScreen({ kind, job, message, onRetry }: { kind: Kind; jo
   switch (kind) {
     case 'loading':
       title = s.dataset === 'sample' ? `Measuring ${SAMPLE_NAME}` : 'Opening the map of your Jira';
-      lead = 'Undertow adds up the hours of every bug, incident, reopened issue and finished feature in the period.';
+      lead = 'Counting fixes and estimating feature delays.';
       sea = <Sounding areas={[]} orientation="across" state="loading" stage={s.dataset === 'sample' ? `Reading ${SAMPLE_NAME}’s issues` : 'Opening the last map'} height={260} />;
       break;
     case 'not-configured':
       title = 'Find recurring work in your Jira';
-      lead = 'Choose projects with worklogs or status history. Undertow reads them with your access and keeps one private analysis for this installation. You can review the results before creating an epic.';
+      lead = 'Choose projects with worklogs or status history for a private, read-only analysis.';
       sea = (
         <Sounding
           areas={[]}
@@ -56,14 +56,14 @@ export function MapStateScreen({ kind, job, message, onRetry }: { kind: Kind; jo
       break;
     case 'first-sync':
       title = 'Reading your Jira';
-      lead = `Undertow is reading the issues, worklogs and status history of ${scope} as you. The map appears when the first reading is done; Jira works as usual meanwhile.`;
+      lead = `Checking issues, worklogs and status history in ${scope}.`;
       sea = <Sounding areas={[]} orientation="across" state="loading" stage={jobStage(job)} height={260} />;
       break;
     case 'forbidden':
       title = 'This map is private';
       lead = (
         <>
-          {message} Only the person who synced these projects can view the analysis. Ask them to share a case with you.
+          {message} Ask the map owner to share a case.
         </>
       );
       sea = (
