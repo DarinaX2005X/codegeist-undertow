@@ -21,6 +21,8 @@ Undertow maps the hours your team spends fixing recurring Jira problems. Check t
 
 <p align="center"><sub>Recorded in the local app with the Quayside sample. <a href="docs/readme/map.png">Open the still image</a></sub></p>
 
+[Watch the Payments decision and Checkout follow-up](docs/demo.mp4) · MP4, 68 seconds, local sample with simulated integrations.
+
 ## Try the sample
 
 Open **Jira → Apps → Undertow** or [start the local preview](#run-locally). Choose **Sample** and **Last 90 days**. The built-in Quayside example always ends on December 15, 2026. Connected Jira projects and imported samples use live dates. You can explore and copy a proposal without writing to Jira.
