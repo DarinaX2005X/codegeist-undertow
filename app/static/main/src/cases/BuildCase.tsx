@@ -10,12 +10,13 @@ import {
 import type { ApiError, CaseOverrides, ProjectInfo, SpaceInfo } from '@contract';
 import type { CasePlan, CaseStory } from '@engine-types';
 import { api } from '../api/client';
-import { fmtH, fmtWhole } from '../api/adapter';
+import { basisWord, fmtH, fmtWhole, rangeText } from '../api/adapter';
 import { useCall } from '../api/useCall';
 import { PATHS, useShell } from '../shell/context';
 import { SEED_SIZE, seedStage, useSeed } from '../start/seed';
 import { Choose } from './Choose';
-import { clusterWhy, money, pct, paybackRange, periodWords, plural } from './words';
+import { Quarter, CopyCase, recoveryFrom } from './Quarter';
+import { clusterWhy, money, pct, plural } from './words';
 import './cases.css';
 
 const WINDOWS = [4, 6, 8, 12] as const;
@@ -27,15 +28,30 @@ export function BuildCase({ areaId }: { areaId: string }) {
   const [costs, setCosts] = useState<Record<string, number>>({});
   const [windowWeeks, setWindowWeeks] = useState<number>(s.overview.settings.afterWindowWeeks || 6);
   const valid = Object.fromEntries(Object.entries(costs).filter(([, c]) => Number.isFinite(c) && c >= 0 && c <= 2000));
-  const overrides = useDebounced<CaseOverrides>({ afterWindowWeeks: windowWeeks, ...(Object.keys(valid).length ? { storyCosts: valid } : {}) }, 350);
-  const plan = useCall('previewCase', { dataset: s.dataset, period: s.period, areaId, overrides });
+  const wanted: CaseOverrides = { afterWindowWeeks: windowWeeks, ...(Object.keys(valid).length ? { storyCosts: valid } : {}) };
+  const overrides = useDebounced(wanted, 220);
+  // Seeding turns the bundled issue keys into real project keys. Review that new plan before writing.
+  const sourceKey = s.dataset === 'sample' ? s.overview.datasets.sample.source : 'site';
+  const plan = useCall('previewCase', { dataset: s.dataset, period: s.period, areaId, overrides }, [sourceKey]);
   const [last, setLast] = useState<CasePlan | null>(null);
   useEffect(() => {
     if (plan.status === 'ok') setLast(plan.data);
   }, [plan.status, plan.data]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.uc-choose__menu') && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.uc-choose__menu')) close();
+      if (e.key !== 'Tab' || !sheet.current) return;
+      const els = sheet.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea,a[href]');
+      const first = els[0], last = els[els.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet.current)) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   });
@@ -47,17 +63,30 @@ export function BuildCase({ areaId }: { areaId: string }) {
   }, []);
 
   const current = plan.status === 'ok' ? plan.data : last;
-  const areaName = useAreaName(areaId);
+  const map = useCall('getMap', { dataset: s.dataset, period: s.period }, [sourceKey]);
+  const area = map.data?.areas.find((a) => a.area.id === areaId);
+  const areaName = area?.area.name ?? areaId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const basis = area ? basisWord(area.leak) : 'hours from worklogs or estimated from time in progress';
+  const dates = map.data ? rangeText(map.data.period.from, map.data.period.to) : s.period;
+  const source = [s.dataset === 'sample' ? 'Quayside sample' : 'Your Jira', dates, basis].join(' · ');
   let body: ReactNode;
   if (!current && plan.status === 'error') body = <PlanFailed error={plan.error} onRetry={() => plan.reload()} onClose={close} />;
   else if (!current) body = <PlanLoading />;
+  else if (!current.stories.length && current.paybackWeeks) body = (
+    <div className="uc-build__single">
+      <p className="ut-body">Slower features alone account for this difference. There are no fixes to group into rework stories.</p>
+      <Button variant="secondary" onClick={close}>Back to {areaName}</Button>
+    </div>
+  );
   else if (!current.paybackWeeks) body = <NoCase plan={current} areaName={areaName} onClose={close} />;
   else
     body = (
       <CaseForm
         plan={current}
         areaName={areaName}
-        updating={plan.status === 'loading'}
+        updating={plan.status === 'loading' || JSON.stringify(wanted) !== JSON.stringify(overrides)}
+        source={source}
+        retry={plan.status === 'error' ? () => plan.reload() : undefined}
         costs={costs}
         setCost={(k, v) => setCosts((c) => ({ ...c, [k]: v }))}
         windowWeeks={windowWeeks}
@@ -72,10 +101,10 @@ export function BuildCase({ areaId }: { areaId: string }) {
         <header className="uc-build__head">
           <div className="uc-build__titles">
             <h2 className="ut-title" id="uc-build-title">
-              {current && !current.paybackWeeks ? `No case to build for ${areaName}` : `Build the case for ${areaName}`}
+              {current && (!current.paybackWeeks || !current.stories.length) ? `No case to build for ${areaName}` : `Build the case for ${areaName}`}
             </h2>
             <p className="ut-small">
-              From {periodWords(s.period, s.now).replace(/^in /, '')} of {areaName}. Nothing is created in Jira or Confluence until you press the button.
+              {source}
             </p>
           </div>
           <button className="ut-iconbtn" aria-label="Close" onClick={close}>
@@ -86,12 +115,6 @@ export function BuildCase({ areaId }: { areaId: string }) {
       </div>
     </div>
   );
-}
-
-function useAreaName(areaId: string): string {
-  const s = useShell();
-  const map = useCall('getMap', { dataset: s.dataset, period: s.period });
-  return map.status === 'ok' ? (map.data.areas.find((a) => a.area.id === areaId)?.area.name ?? areaId) : areaId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -107,9 +130,9 @@ function useDebounced<T>(value: T, ms: number): T {
 /* ---------- the form ---------- */
 
 function CaseForm({
-  plan, areaName, updating, costs, setCost, windowWeeks, setWindowWeeks, onClose,
+  plan, areaName, source, updating, retry, costs, setCost, windowWeeks, setWindowWeeks, onClose,
 }: {
-  plan: CasePlan; areaName: string; updating: boolean; costs: Record<string, number>; setCost: (k: string, v: number) => void;
+  plan: CasePlan; areaName: string; source: string; retry?: () => void; updating: boolean; costs: Record<string, number>; setCost: (k: string, v: number) => void;
   windowWeeks: number; setWindowWeeks: (w: number) => void; onClose: () => void;
 }) {
   const s = useShell();
@@ -117,14 +140,18 @@ function CaseForm({
   const sample = s.dataset === 'sample';
   const bundled = sample && o.datasets.sample.source === 'bundled';
   const seed = useSeed();
+  const [reviewSeed, setReviewSeed] = useState(false);
   const projects = useCall('listProjects', sample ? null : undefined);
   const spaces = useCall('listSpaces', o.confluenceConnected ? undefined : null);
-  const confluenceOff = !o.confluenceConnected || (spaces.status === 'error' && spaces.error.code === 'CONFLUENCE_NOT_CONNECTED');
+  const [epicOnly, setEpicOnly] = useState(s.query.get('epicOnly') === '1');
+  const unavailable = !o.confluenceConnected || (spaces.status === 'error' && spaces.error.code === 'CONFLUENCE_NOT_CONNECTED');
 
+  const confluenceOff = unavailable || epicOnly;
   const [project, setProject] = useState<string | undefined>(sample ? (o.datasets.sample.projectKey ?? 'TIDE') : (o.settings.epicProjectKey ?? o.settings.projectKeys[0]));
+  const [recovery, setRecovery] = useState(() => recoveryFrom(s.query.get('recovery')));
   const [space, setSpace] = useState<string | undefined>(o.settings.confluenceSpaceId);
   useEffect(() => {
-    if (!space && spaces.status === 'ok' && spaces.data[0]) setSpace(spaces.data[0].id);
+    if (spaces.status === 'ok' && !spaces.data.some((x) => x.canCreate && x.id === space)) setSpace(undefined);
   }, [spaces.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (sample && o.datasets.sample.projectKey) setProject(o.datasets.sample.projectKey);
@@ -133,37 +160,50 @@ function CaseForm({
   const [rate, setRate] = useState(o.settings.hourlyRate ? String(o.settings.hourlyRate) : '');
   const [currency, setCurrency] = useState(o.settings.currency ?? 'USD');
   const rateNum = Number(rate.replace(',', '.'));
-  const rateErr = rate.trim() && (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 100_000) ? 'Enter the hourly cost as a number, for example 85' : undefined;
+  const rateErr = rate.trim() && (!/^\d+(?:[.,]\d{1,2})?$/.test(rate.trim()) || rateNum <= 0 || rateNum > 100_000) ? 'Enter the hourly cost as a number, for example 85' : undefined;
   const hasRate = !!rate.trim() && !rateErr;
 
   const [pending, setPending] = useState<string | false>(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const costErr = Object.values(costs).some((c) => !Number.isFinite(c) || c < 0 || c > 2000);
+  const costErr = plan.stories.some((story) => {
+    const cost = costs[story.clusterKey] ?? story.costHours;
+    return !Number.isFinite(cost) || cost < 0 || cost > 2000;
+  });
 
-  const pb = plan.paybackWeeks!;
-  const spaceInfo = spaces.status === 'ok' ? spaces.data.find((x) => x.id === space) : undefined;
+  const [defaults, setDefaults] = useState(o.settings);
+  const stale = updating || !!retry || costErr || plan.costHours <= 0 || !!rateErr;
+  const rateChanged = (hasRate ? rateNum : undefined) !== defaults.hourlyRate || (hasRate && currency !== (defaults.currency ?? 'USD'));
+  const spaceInfo = !confluenceOff && spaces.status === 'ok' ? spaces.data.find((x) => x.id === space && x.canCreate) : undefined;
 
   const create = async () => {
+    if (stale || pending || (!confluenceOff && !spaceInfo)) return;
     if (!project) {
       setError({ code: 'INVALID_INPUT', message: 'Choose the Jira project for the epic.', retryable: false });
       return;
     }
     setError(null);
     setPending('Saving your choices');
-    // the rate and the places become the defaults for the next case; a newer settings version is taken and kept
-    const patch = {
-      ...(hasRate ? { hourlyRate: rateNum, currency } : o.settings.hourlyRate && !rate.trim() ? { hourlyRate: null as unknown as number } : {}),
-      ...(!sample && project ? { epicProjectKey: project } : {}),
-      ...(space && !confluenceOff ? { confluenceSpaceId: space } : {}),
-    };
-    if (Object.keys(patch).length) {
-      let r = await api('saveSettings', { patch, expectedVersion: o.settings.version });
-      if (!r.ok && r.error.code === 'VERSION_CONFLICT' && r.error.current) r = await api('saveSettings', { patch, expectedVersion: r.error.current.version });
+    // A case writes only the requested destination. A changed rate is an explicit shared setting.
+    if (rateChanged) {
+      const patch = hasRate ? { hourlyRate: rateNum, currency } : { hourlyRate: 0 };
+      const r = await api('saveSettings', { patch, expectedVersion: defaults.version });
+      if (!r.ok) {
+        setPending(false);
+        if (r.error.code === 'VERSION_CONFLICT' && r.error.current) {
+          setDefaults(r.error.current);
+          const other = r.error.current;
+          const current = other.hourlyRate ? money(1, other.hourlyRate, other.currency ?? 'USD') + '/h' : 'hours only';
+          setError({ ...r.error, message: `The shared rate changed to ${current}. Check your rate before creating the case again.` });
+        } else setError(r.error);
+        return;
+      }
+      setDefaults(r.data);
     }
     setPending(`Starting: creating the epic in ${project}`);
     const r = await api('buildCase', {
-      plan: { ...plan, stories: plan.stories.map((st) => ({ ...st, costHours: costs[st.clusterKey] ?? st.costHours })) },
+      plan,
       epicProjectKey: project,
+      withPage: !confluenceOff,
       ...(space && !confluenceOff ? { spaceId: space } : {}),
     });
     if (!r.ok) {
@@ -172,21 +212,21 @@ function CaseForm({
       return;
     }
     s.refreshOverview();
-    s.navigate(PATHS.case(r.data.caseId), { replace: true });
+    s.navigate(`${PATHS.case(r.data.caseId)}?job=${encodeURIComponent(r.data.job.jobId)}`, { replace: true });
   };
 
   const seedBusy = seed.phase === 'running' || seed.phase === 'waiting';
   const primary = bundled ? (
     <Button
-      variant="primary"
+      variant="secondary"
       pending={seed.starting ? 'Starting the sample project' : seedBusy ? seedStage(seed) : false}
-      disabled={!o.isJiraAdmin}
-      onClick={seed.start}
+      disabled={!o.isJiraAdmin || stale}
+      onClick={() => setReviewSeed(true)}
     >
-      {seed.phase === 'interrupted' || seed.phase === 'failed' ? 'Continue putting the sample into Jira' : 'Put the sample into my Jira'}
+      {seed.phase === 'interrupted' || seed.phase === 'failed' ? 'Continue putting the sample into Jira' : 'Create sample project'}
     </Button>
   ) : (
-    <Button variant="primary" pending={pending} disabled={!!rateErr || costErr || !project} onClick={create}>
+    <Button variant="primary" pending={pending} disabled={stale || !project || (!confluenceOff && !spaceInfo)} onClick={create}>
       {confluenceOff ? `Create the epic and ${plural(plan.stories.length, 'story', 'stories')}` : 'Create epic and page'}
     </Button>
   );
@@ -200,31 +240,20 @@ function CaseForm({
 
         <section className="uc-build__side" aria-label="What the rework buys and where it goes">
           <div className="uc-payback" data-updating={updating || undefined}>
-            <p className="ut-figure__num ut-fig-xl uc-payback__num">
-              {fmtH(pb.mid)}
-              <span className="ut-figure__unit">weeks</span>
-            </p>
-            <p className="ut-figure__caption">to pay back {fmtWhole(plan.costHours)} hours of rework{paybackRange(plan) ? `, ${paybackRange(plan)}` : ''}</p>
-            <ShareBar plan={plan} areaName={areaName} />
-            <p className="ut-small uc-payback__why">
-              {areaName} loses {pct(plan.currentShare)} of its hours to fixes and slower features; a typical area of this product loses {pct(plan.targetShare)}. Bringing it down to typical saves about{' '}
-              <span className="ut-fig-s">{fmtH(plan.savingsPerWeek.mid)} h</span> a week (between {fmtH(plan.savingsPerWeek.low)} and {fmtH(plan.savingsPerWeek.high)} in a quiet or a busy week).
-              {hasRate && (
-                <>
-                  {' '}At {money(1, rateNum, currency)} an hour the rework costs {money(plan.costHours, rateNum, currency)} and saves {money(plan.savingsPerWeek.mid, rateNum, currency)} a week.
-                </>
-              )}
-            </p>
+            <Quarter plan={plan} recovery={recovery} setRecovery={setRecovery} invalid={costErr} />
+            {hasRate && <p className="ut-small">The estimated cost at {money(1, rateNum, currency)}/h is {money(plan.costHours, rateNum, currency)}.</p>}
           </div>
 
           <div className="uc-build__where">
+            <div className="uc-build__destination">
             {bundled ? (
               <SampleFirst seed={seed} admin={o.isJiraAdmin} />
             ) : (
               <>
                 {sample ? (
                   <p className="ut-small uc-build__fixed">
-                    <IconEpic size={18} /> The epic goes into <strong>{project}</strong>, the sample project in your Jira.
+                    <IconEpic size={18} />
+                    <span>The epic goes into {project}, the sample project in your Jira.</span>
                   </p>
                 ) : (
                   <Choose
@@ -237,24 +266,29 @@ function CaseForm({
                     hint={projects.status === 'error' ? `Jira did not list your projects: ${projects.error.message}` : 'You need permission to create issues there.'}
                   />
                 )}
-                {confluenceOff ? (
+                {!unavailable && <label className="uc-page-choice ut-label">
+                  <input type="checkbox" checked={!epicOnly} onChange={(e) => setEpicOnly(!e.target.checked)} />
+                  Also write a Confluence page
+                </label>}
+                {unavailable ? (
                   <Notice tone="info" icon={<IconPage size={18} />} title="Confluence is not connected to Undertow">
-                    The epic and its stories are created now. The page for your manager can be written from the case later: connect Confluence when Jira asks for it (Apps, Undertow), then press “Write the page”.
+                    You can still create the Jira epic and stories. Copy the proposal to share the estimates.
                   </Notice>
-                ) : (
+                ) : epicOnly ? null : (
                   <Choose
                     label="Confluence space for the page"
                     icon={<IconPage size={18} />}
                     value={space}
                     onChange={setSpace}
-                    options={spaceOptions(spaces.status === 'ok' ? spaces.data : [])}
+                    options={spaceOptions(spaces.status === 'ok' ? spaces.data.filter((x) => x.canCreate) : [])}
                     placeholder={spaces.status === 'loading' ? 'Reading your spaces' : 'Choose a space'}
-                    hint={spaces.status === 'error' ? `Confluence did not list your spaces: ${spaces.error.message}` : 'The page is written as you, so your space permissions apply.'}
+                    hint={spaces.status === 'error' ? `Confluence did not list your spaces: ${spaces.error.message}` : spaces.status === 'ok' && !spaces.data.some((x) => x.canCreate) ? 'You need a space where you can write pages. You can still copy the proposal.' : 'Choose who can see the page. It includes issue details and any hourly rate.'}
                   />
                 )}
               </>
             )}
 
+            </div>
             <div className="ut-field">
               <span className="ut-label" id="uc-window">Check whether it paid off</span>
               <Segmented
@@ -264,19 +298,19 @@ function CaseForm({
                 options={WINDOWS.map((w) => ({ id: String(w), label: `${w} weeks` }))}
               />
               <p className="ut-small">
-                Counted from the day the epic is done. A real 30% fall shows up {windowWeeks >= 12 ? 'about 9 times in 10' : windowWeeks >= 8 ? 'about 4 times in 5' : windowWeeks >= 6 ? 'about 3 times in 4' : 'about 6 times in 10'} at {windowWeeks} weeks.
+                Count full weeks after completion.
               </p>
             </div>
 
             <div className="uc-build__rate">
               <Field
-                label="Hourly cost of an engineer (optional)"
+                label="Hourly rate (optional)"
                 value={rate}
                 onChange={setRate}
                 placeholder="85"
                 suffix="an hour"
                 error={rateErr}
-                hint={hasRate ? `The page shows ${money(plan.costHours, rateNum, currency)} next to the ${fmtWhole(plan.costHours)} hours.` : 'Leave it empty and the page shows hours only.'}
+                hint={rateChanged && !bundled ? 'Creating the epic also changes the shared rate in Undertow settings.' : 'Leave blank for hours only.'}
               />
               <Choose label="Currency" value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => ({ id: c, label: c }))} />
             </div>
@@ -285,19 +319,28 @@ function CaseForm({
       </div>
 
       <footer className="uc-build__foot">
+        {retry && <Notice tone="problem" title="The forecast could not be updated" action={<Button variant="secondary" onClick={retry}>Try again</Button>}>The numbers shown reflect the last successful calculation.</Notice>}
+        {!costErr && !updating && !plan.costHours && <p className="ut-field__error">Enter the hours needed for at least one story.</p>}
         {error && (
           <div className="uc-build__error">
             <Notice tone="problem" icon={<IconAlert />} title={errorTitle(error)}>
-              {error.message} Your choices above are kept.
+              {error.message} Your choices are still here.
             </Notice>
           </div>
         )}
         {bundled && !o.isJiraAdmin && <p className="ut-small uc-build__reason">Creating a project needs a Jira administrator. Ask one to open Undertow and put the sample in, or build the case on your own projects.</p>}
-        <div className="uc-build__buttons">
+        {bundled && reviewSeed && <Notice title="Create a new project in your Jira?" action={
+          <div className="uc-build__buttons">
+            <Button variant="quiet" onClick={() => setReviewSeed(false)}>Go back</Button>
+            <Button variant="primary" onClick={() => { setReviewSeed(false); seed.start(); }}>Confirm import</Button>
+          </div>
+        }>The full sample adds {SEED_SIZE.issues} issues and {SEED_SIZE.worklogs.toLocaleString('en-US')} worklogs. No proposal will be published.</Notice>}
+        <div className="uc-build__buttons" style={bundled && reviewSeed ? {display: 'none'} : undefined}>
           <Button variant="quiet" onClick={onClose}>
             Cancel
           </Button>
-          {primary}
+          <CopyCase primary={bundled} disabled={stale || !!pending} source={source} areaName={areaName} plan={plan} recovery={recovery} rate={hasRate ? rateNum : undefined} currency={currency} />
+          {o.isJiraAdmin || !bundled ? primary : null}
         </div>
       </footer>
     </>
@@ -352,17 +395,15 @@ function EpicUnderwater({
   const reason = plan.stories.find((st) => st.costReason !== 'Edited')?.costReason;
   return (
     <div className="uc-under">
-      <p className="ut-small uc-under__line">
-        <span>Under the surface until you create it</span>
-      </p>
       <article className="uc-under__epic" aria-label="The epic to be created">
         <header className="uc-under__head">
-          <IconEpic size={18} />
-          <span className="ut-small">New epic{project ? ` in ${project}` : ''}</span>
+          <span className="uc-kicker"><IconEpic size={14} /> Draft epic{project ? ` · ${project}` : ''}</span>
+          <span className="ut-fig-m">{fmtH(plan.costHours)} h</span>
         </header>
         <h3 className="ut-heading" id="uc-epic-h">
-          Rework {areaName}: {plural(plan.stories.length, 'story', 'stories')}
+          {plural(plan.stories.length, 'story', 'stories')} for {areaName}
         </h3>
+        <p className="ut-small">Edit the estimated hours or open a story to see its issues.</p>
         <ol className="uc-stories">
           {plan.stories.map((st) => (
             <StoryRow key={st.clusterKey} st={st} value={costs[st.clusterKey]} onCost={(v) => setCost(st.clusterKey, v)} />
@@ -370,21 +411,14 @@ function EpicUnderwater({
         </ol>
         <footer className="uc-under__foot">
           <p className="ut-small">{reason ? `${reason.replace(/^Sized/, 'Each story is sized')}. Change any cost to your own estimate.` : 'Costs are your own estimates.'}</p>
-          <p className="uc-under__total">
-            <span className="ut-label">Rework in all</span>
-            <span className="ut-fig-m">
-              {fmtH(plan.costHours)}
-              <span className="ut-figure__unit"> h</span>
-            </span>
-          </p>
         </footer>
       </article>
       <div className="uc-under__page">
         <IconPage size={18} />
         <span className="ut-small">
           {confluenceOff
-            ? 'The Confluence page waits until Confluence is connected.'
-            : `And a Confluence page${spaceName ? ` in ${spaceName}` : ''} for your manager: the hours, the issues behind them, this plan and the date of the check.`}
+            ? 'This will create only the Jira epic and stories.'
+            : `The Confluence page${spaceName ? ` in ${spaceName}` : ''} includes this plan, the issues and when to check the results.`}
         </span>
       </div>
     </div>
@@ -400,7 +434,8 @@ function StoryRow({ st, value, onCost }: { st: CaseStory; value: number | undefi
   }, [st.costHours, value]);
   const lost = st.receipts.reduce((t, r) => t + r.contribution, 0);
   const num = Number(text.replace(',', '.'));
-  const bad = text.trim() === '' || !Number.isFinite(num) || num < 0 || num > 2000;
+  const validHours = (value: string) => /^\d+(?:[.,]\d)?$/.test(value.trim());
+  const bad = !validHours(text) || !Number.isFinite(num) || num < 0 || num > 2000;
   const rows = useMemo(() => [...st.receipts].sort((a, b) => b.contribution - a.contribution), [st.receipts]);
   return (
     <li className="uc-story" data-open={open || undefined}>
@@ -422,20 +457,20 @@ function StoryRow({ st, value, onCost }: { st: CaseStory; value: number | undefi
             onChange={(e) => {
               setText(e.target.value);
               const v = Number(e.target.value.replace(',', '.'));
-              onCost(e.target.value.trim() === '' ? NaN : v);
+              onCost(validHours(e.target.value) ? v : NaN);
             }}
           />
           <span className="ut-field__affix">h</span>
         </label>
       </div>
-      {bad && <p className="ut-field__error uc-story__err">Between 0 and 2,000 hours</p>}
+      {bad && <p className="ut-field__error uc-story__err">Enter 0 to 2,000 hours with up to one decimal place</p>}
       {open && (
         <ol className="uc-story__issues">
           {rows.map((r) => (
             <li key={r.issueKey}>
               <IssueKey k={r.issueKey} {...s.issueLink(r.issueKey)} />
-              <span className="ut-small uc-story__sum">{r.summary}</span>
-              <span className="ut-fig-s">{fmtH(r.contribution)} h</span>
+              <span className="ut-small uc-story__sum" title={r.summary}>{r.summary}</span>
+              <span className="ut-fig-s">{fmtH(r.contribution)} h{r.hoursSource === 'estimate' && ' est.'}</span>
             </li>
           ))}
         </ol>
@@ -449,9 +484,9 @@ function SampleFirst({ seed, admin }: { seed: ReturnType<typeof useSeed>; admin:
   const busy = seed.phase === 'running' || seed.phase === 'waiting';
   return (
     <div className="uc-samplefirst">
-      <p className="ut-label">First, the sample goes into your Jira</p>
+      <p className="ut-label">Sample project</p>
       <p className="ut-small">
-        A case is a real epic with stories linked to the issues they target, and these issues live inside Undertow for now. Undertow creates a project TIDE with the sample’s {SEED_SIZE.issues} issues and {SEED_SIZE.worklogs.toLocaleString('en-US')} worklogs, as you, in {SEED_SIZE.minutes} minutes. You can remove it later; it goes to the Jira trash.
+        Copy the proposal without changing Jira. To build a real epic, import {SEED_SIZE.issues} issues and {SEED_SIZE.worklogs.toLocaleString('en-US')} worklogs into TIDE first.
       </p>
       {busy && <SeedProgress seed={seed} />}
       {seed.error && (
@@ -530,7 +565,7 @@ function NoCase({ plan, areaName, onClose }: { plan: CasePlan; areaName: string;
     <div className="uc-build__single uc-nocase">
       <div className="uc-nocase__say">
         <p className="ut-lead-text">
-          {areaName} leaks no more than a typical area. {pct(plan.currentShare)} of its hours went to fixes and slower features; a typical area of this product loses {pct(plan.targetShare)}. Rework here would not pay itself back in hours, so Undertow does not make a case for it.
+          {areaName} leaks no more than a typical area. {pct(plan.currentShare)} of its hours went to fixes and slower features; a typical area of this product loses {pct(plan.targetShare)}. There is no measurable gap to use for a payback forecast.
         </p>
         <p className="ut-small">A case appears for an area whose share of lost hours is above the typical one. The map shows which areas those are.</p>
         <div className="uc-nocase__actions">

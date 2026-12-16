@@ -4,15 +4,15 @@
 import type { ReactNode } from 'react';
 import { Button, IconAlert, Notice, Sounding } from '@kit';
 import type { Job } from '@engine-types';
-import type { MapView } from '@contract';
-import { SAMPLE_NAME, inProductOrder, periodPhrase, toKitArea } from '../api/adapter';
+import { SAMPLE_NAME } from '../api/adapter';
 import { PATHS, useShell } from '../shell/context';
 import { jobStage } from './job';
 import './map.css';
 
-type Kind = 'loading' | 'not-configured' | 'first-sync' | 'forbidden' | 'failed' | 'no-hours';
+// A synced scope with no leak (or no hours at all) has its own screen: NoLeak.tsx.
+type Kind = 'loading' | 'not-configured' | 'first-sync' | 'forbidden' | 'failed';
 
-export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kind; job?: Job; message?: string; onRetry?: () => void; map?: MapView }) {
+export function MapStateScreen({ kind, job, message, onRetry }: { kind: Kind; job?: Job; message?: string; onRetry?: () => void }) {
   const s = useShell();
   const toSample = (
     <Button variant="quiet" onClick={() => s.setDataset('sample')}>
@@ -37,8 +37,8 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
       sea = <Sounding areas={[]} orientation="across" state="loading" stage={s.dataset === 'sample' ? `Reading ${SAMPLE_NAME}’s issues` : 'Opening the last map'} height={260} />;
       break;
     case 'not-configured':
-      title = 'Your Jira is not mapped yet';
-      lead = 'Choose the projects to read. Undertow reads their issues, worklogs and status history as you, and draws where the time went. Nothing is written to Jira until you build a case.';
+      title = 'Find recurring work in your Jira';
+      lead = 'Choose projects with worklogs or status history. Undertow reads them with your access and keeps one private analysis for this installation. You can review the results before creating an epic.';
       sea = (
         <Sounding
           areas={[]}
@@ -60,10 +60,10 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
       sea = <Sounding areas={[]} orientation="across" state="loading" stage={jobStage(job)} height={260} />;
       break;
     case 'forbidden':
-      title = 'This map covers projects you cannot open';
+      title = 'This map is private';
       lead = (
         <>
-          {message} Undertow shows a map only to people who can open every project in it. Ask a Jira admin for access, or map the projects you can open.
+          {message} Only the person who synced these projects can view the analysis. Ask them to share a case with you.
         </>
       );
       sea = (
@@ -81,29 +81,6 @@ export function MapStateScreen({ kind, job, message, onRetry, map }: { kind: Kin
         />
       );
       break;
-    case 'no-hours': {
-      const areas = map ? inProductOrder(map.areas.map((a) => toKitArea(a, null)), false) : [];
-      title = 'Your issues have no hours to measure yet';
-      lead = (
-        <>
-          None of the {map?.totals.issues.toLocaleString('en-US') ?? ''} issues of {scope} has worklogs or time in an In Progress status {map ? periodPhrase(map.period) : ''}. Undertow needs one of the two: time logged on issues, or issues moved through a status of the In Progress category, which it turns into an estimate.
-        </>
-      );
-      sea = (
-        <Sounding
-          areas={areas}
-          state="empty"
-          height={340}
-          empty={
-            <div className="ut-map__stateactions">
-              {settings('Choose other projects')}
-              {toSample}
-            </div>
-          }
-        />
-      );
-      break;
-    }
     default:
       title = 'The map could not be drawn';
       lead = 'Your settings and earlier maps are safe.';

@@ -1,6 +1,6 @@
 // Actions shared by the Rovo agent and rovo:mcp (contract.ts > ActionApi). One exported handler per action key;
 // the manifest points function `act-<key>` at `index.<key>` (function keys max 23 chars). Identity comes only from
-// payload.context.accountId. The logic is in handlers.ts, the Forge bindings in ports.ts (loaded on the first call).
+// the Forge invocation context, never an action input. The logic is in handlers.ts, the Forge bindings in ports.ts (loaded on the first call).
 import type { ActionKey, ActionResult } from '../api/contract';
 import { makeHandlers } from './handlers';
 import type { ActionHandler, Handlers } from './types';
@@ -44,11 +44,11 @@ const internal = (key: ActionKey): ActionResult<never> => ({
 
 const wrap =
   <K extends ActionKey>(key: K) =>
-  async (payload: Parameters<ActionHandler<K>>[0]) => {
+  async (payload: Parameters<ActionHandler<K>>[0], context?: { accountId?: string }) => {
     try {
-      return await actionHandlers[key](payload ?? {});
+      return await actionHandlers[key]({ ...payload, context: { ...payload?.context, accountId: context?.accountId } } as Parameters<ActionHandler<K>>[0]);
     } catch (e) {
-      console.error(`action ${key} failed`, e);
+      console.error(`action ${key} failed`, e instanceof Error ? e.name : 'unknown');
       return internal(key);
     }
   };

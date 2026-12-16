@@ -8,7 +8,7 @@ const WEEK_MS = 7 * 86_400_000;
 export function WeekStrip({ weeks, areaName, now = Date.now() }: { weeks: AreaResult['weekly']; areaName: string; now?: number }) {
   const list = weeks.slice(-13);
   if (list.length < 2) return null;
-  const max = Math.max(...list.map((w) => w.leak), 1) * 1.18;
+  const max = Math.max(...list.map((w) => w.leak), 1) * 1.4;
   const avg = list.reduce((t, w) => t + w.leak, 0) / list.length;
   const peak = list.reduce((m, w, i) => (w.leak > (list[m]?.leak ?? 0) ? i : m), 0);
   const W = 100 / list.length;
@@ -21,9 +21,12 @@ export function WeekStrip({ weeks, areaName, now = Date.now() }: { weeks: AreaRe
       <div
         className="ut-issue__strip"
         role="img"
-        aria-label={`${areaName}: hours lost each week over the last ${list.length} weeks, from ${hours(Math.min(...list.map((w) => w.leak)))} to ${hours(peakWeek?.leak ?? 0)}, ${hours(avg)} on average`}
+        aria-label={`${areaName}: combined hours each week over the last ${list.length} weeks, from ${hours(Math.min(...list.map((w) => w.leak)))} to ${hours(peakWeek?.leak ?? 0)}, ${hours(avg)} on average`}
       >
         <span className="ut-check__surface" />
+        <svg className="ut-sounding__buoy ut-issue__buoy" width="20" height="14" viewBox="-10 -12 20 14" aria-hidden>
+          <path d="M-4 2 L-3 -8 L3 -8 L4 2 Z" className="ut-buoy__body" />
+        </svg>
         {list.map((w, i) => (
           <span key={w.weekStart} className="ut-check__week" data-partial={(partial && i === list.length - 1) || undefined} style={{ left: `${i * W}%`, width: `${W}%`, height: y(w.leak), animationDelay: `${i * 24}ms` }} />
         ))}
@@ -35,7 +38,7 @@ export function WeekStrip({ weeks, areaName, now = Date.now() }: { weeks: AreaRe
         )}
       </div>
       <figcaption className="ut-small">
-        Hours lost each week, last {list.length} weeks. The line is the weekly average, {hours(avg)} h
+        Combined hours, last {list.length} weeks. The line is the weekly average, {hours(avg)} h
         {partial ? '. The last column is this week so far' : ''}.
       </figcaption>
     </figure>

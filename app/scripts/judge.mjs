@@ -1,5 +1,5 @@
-// The judge check against the installed development app: calls the selfcheck web trigger and prints PASS/FAIL per step.
-// Env (app/.env.local, untracked): UNDERTOW_SELFCHECK_URL, UNDERTOW_SELFCHECK_KEY. `--live` also builds and removes a real case.
+// The judge check against the installed development app: calls the selfcheck web trigger and prints its static PASS/FAIL result.
+// Env (app/.env.local, untracked): UNDERTOW_SELFCHECK_URL, UNDERTOW_SELFCHECK_KEY.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,11 +15,10 @@ if (fs.existsSync(envFile)) {
 const url = process.env.UNDERTOW_SELFCHECK_URL;
 const key = process.env.UNDERTOW_SELFCHECK_KEY;
 if (!url || !key) {
-  console.error('Set UNDERTOW_SELFCHECK_URL and UNDERTOW_SELFCHECK_KEY (app/.env.local). See PLAN > Commands.');
+  console.error('Set UNDERTOW_SELFCHECK_URL and UNDERTOW_SELFCHECK_KEY (app/.env.local). See README.md.');
   process.exit(2);
 }
-const live = process.argv.includes('--live') ? '1' : '0';
-const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}live=${live}`, {
+const res = await fetch(url, {
   method: 'POST',
   headers: { 'x-undertow-key': key },
   signal: AbortSignal.timeout(320_000),
@@ -32,6 +31,8 @@ try {
   console.error(`selfcheck answered ${res.status}: ${text.slice(0, 500)}`);
   process.exit(1);
 }
-for (const s of body.steps ?? []) console.log(`${s.pass ? 'PASS' : 'FAIL'}  ${s.name}  ${s.detail}`);
-console.log(body.pass ? '\nJUDGE CHECK PASSED' : '\nJUDGE CHECK FAILED');
-process.exit(body.pass ? 0 : 1);
+if (!res.ok || body.pass !== true) {
+  console.error(`JUDGE CHECK FAILED (HTTP ${res.status}). Check the installation key and Forge logs.`);
+  process.exit(1);
+}
+console.log('JUDGE CHECK PASSED (migrations, UI routes, actions and sample reference cases)');

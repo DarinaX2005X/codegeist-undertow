@@ -1,10 +1,4 @@
-# Undertow: where engineering time leaks to technical debt, in hours traced to Jira issues.
-# Jira required, Confluence optional (one installation). Module set validated offline (probes/manifest-draft, P9).
-# app.rovo (required for rovo:mcp from 5 Jan 2027) is rejected by the CLI 16.1.0 schema; add when accepted:
-#   rovo:
-#     tag: undertow
-#     description: Hours lost to technical debt per product area, traced to Jira issues; rework cases.
-#     keywords: [tech debt, rework, hours]
+# Undertow · Jira required, Confluence optional. See app.rovo below for MCP metadata.
 modules:
   jira:globalPage:
     - key: undertow
@@ -134,8 +128,7 @@ modules:
       name: Log debt note
       function: act-log-debt-note
       actionVerb: CREATE
-      description: Record time a developer lost to technical debt, with a short note,
-        against a product area or a Jira issue.
+      description: Draft a note on time spent on technical debt. The author must review and save it in Undertow.
       inputs:
         hours:
           {
@@ -163,8 +156,7 @@ modules:
       name: Build rework case
       function: act-build-case
       actionVerb: CREATE
-      description: Create the rework case for a product area, a Confluence page and a
-        Jira epic with stories and payback in weeks.
+      description: Preview a rework case with stories and payback. Confirm in Undertow to create the epic and optional page.
       inputs:
         area: { title: Area, type: string, required: true, description: Product area }
         period: { title: Period, type: string, required: false, description: Period key }
@@ -180,8 +172,7 @@ modules:
       name: Create rework epic
       function: act-create-rework-epic
       actionVerb: CREATE
-      description: Create only the Jira epic with rework stories and expected payback
-        for a product area.
+      description: Preview a Jira epic with rework stories. Confirm in Undertow to create it.
       inputs:
         area: { title: Area, type: string, required: true, description: Product area }
         period: { title: Period, type: string, required: false, description: Period key }
@@ -230,7 +221,20 @@ modules:
     - key: selfcheck
       function: selfcheck-job
       response:
-        type: dynamic
+        type: static
+        outputs:
+          - key: verified
+            statusCode: 200
+            contentType: application/json
+            body: '{"pass":true}'
+          - key: failed
+            statusCode: 500
+            contentType: application/json
+            body: '{"pass":false}'
+          - key: denied
+            statusCode: 404
+            contentType: application/json
+            body: '{"error":"not found"}'
   sql:
     - key: main
       engine: mysql

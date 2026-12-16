@@ -8,7 +8,7 @@ export const KV = {
   job: (jobId: string) => `job:${jobId}`,
   syncLease: (dataset: DatasetId) => `lease:sync:${dataset}`,
   seed: 'seed',
-  perm: (accountId: string, dataset: DatasetId) => `perm:${accountId}:${dataset}`,
+  draft: (token: string) => `note-draft:${token}`,
   /** What a dataset knows about its last sync: lastSyncAt, syncVersion, scope, last job. */
   dataset: (dataset: DatasetId) => `dataset:${dataset}`,
   /** Short cache: whether Confluence answers for this viewer. */

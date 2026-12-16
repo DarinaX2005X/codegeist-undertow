@@ -32,6 +32,10 @@ export function Choose({
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (open) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
   const chip = () => root.current?.querySelector<HTMLElement>('.ut-chip');
   const pick = (i: number) => {
     const o = options[i];

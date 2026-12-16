@@ -14,7 +14,7 @@ import type { Repo } from '../storage/repo';
 import { loadSettings } from '../storage/settings';
 import { CaseStepError, Deferred, caseProperty, createIssue, epicNameField, explain, findByLabel, issueTypesOf, limited, linkRelates, linkedKeys, putPageLink, relatesType, setDescription, siteBase, trimSummary, write, type IssueTypes } from './case-jira';
 
-/** What `case-consumer` receives. `epicOnly` is set by `create_rework_epic`; `retry` by a retry of a stopped case. */
+/** What `case-consumer` receives. `epicOnly` is set by the case builder; `retry` by a retry of a stopped case. */
 export interface CaseJobBody extends CaseEventBody {
   epicOnly?: boolean;
   retry?: boolean;
@@ -64,7 +64,7 @@ async function takeLease(deps: CaseDeps, caseId: string, jobId: string): Promise
   if (await deps.kv.setIfAbsent(leaseKey(caseId), mine, LEASE_TTL_S)) return true;
   const holder = await deps.kv.get<CaseLease>(leaseKey(caseId));
   if (!holder) return deps.kv.setIfAbsent(leaseKey(caseId), mine, LEASE_TTL_S);
-  if (holder.jobId === jobId || Date.parse(deps.now()) - Date.parse(holder.at) >= LEASE_STALE_MS) {
+  if (Date.parse(deps.now()) - Date.parse(holder.at) >= LEASE_STALE_MS) {
     await deps.kv.set(leaseKey(caseId), mine, LEASE_TTL_S);
     return true;
   }
@@ -119,7 +119,9 @@ export async function runCase(deps: CaseDeps, body: CaseJobBody): Promise<RunOut
     return 'dropped';
   }
   if (!(await takeLease(deps, caseId, jobId))) {
-    await job({ state: 'done', message: 'Another run is already building this case; it will finish it.' });
+    const active = await deps.kv.get<CaseLease>(leaseKey(caseId));
+    // A duplicate of the same queue event shares its job id. Only the active consumer may set its status.
+    if (active && active.jobId !== jobId) await job({ state: 'done', message: 'Another run is already building this case. It will finish the work.' });
     return 'dropped';
   }
 

@@ -62,7 +62,24 @@ export function tenthsOf(rows: readonly Row[]): number {
   return t;
 }
 
-export function sourceOf(rows: readonly Row[]): { hoursSource: HoursSource; loggedShare: number } {
+export interface SourceInfo {
+  hoursSource: HoursSource;
+  loggedShare: number;
+}
+
+/** Source of `all` hours of which `logged` come from worklogs. */
+export function sourceFromHours(all: number, logged: number): SourceInfo {
+  if (all <= 1e-9) return { hoursSource: 'logged', loggedShare: 1 };
+  if (all - logged <= 1e-9) return { hoursSource: 'logged', loggedShare: 1 };
+  if (logged <= 1e-9) return { hoursSource: 'estimate', loggedShare: 0 };
+  return { hoursSource: 'mixed', loggedShare: Math.min(0.999, Math.max(0.001, round(logged / all, 3))) };
+}
+
+/**
+ * Source of a number from its rows. A zero number says what its listed issues are; a zero number with no rows takes
+ * `fallback` (the source of the hours it is part of), so an all-estimate site never shows "logged" on an empty number.
+ */
+export function sourceOf(rows: readonly Row[], fallback?: SourceInfo): SourceInfo {
   let all = 0;
   let logged = 0;
   for (const r of rows) {
@@ -70,16 +87,13 @@ export function sourceOf(rows: readonly Row[]): { hoursSource: HoursSource; logg
     logged += r.exact * r.loggedFraction;
   }
   if (all <= 1e-9) {
-    // a zero number: say what its issues are, if it lists any
+    if (!rows.length) return fallback ?? { hoursSource: 'logged', loggedShare: 1 };
     const anyEst = rows.some((r) => r.loggedFraction < 0.9999);
     const anyLog = rows.some((r) => r.loggedFraction > 0.0001);
-    if (!rows.length || !anyEst) return { hoursSource: 'logged', loggedShare: 1 };
+    if (!anyEst) return { hoursSource: 'logged', loggedShare: 1 };
     return anyLog ? { hoursSource: 'mixed', loggedShare: 0.5 } : { hoursSource: 'estimate', loggedShare: 0 };
   }
-  const share = logged / all;
-  if (all - logged <= 1e-9) return { hoursSource: 'logged', loggedShare: 1 };
-  if (logged <= 1e-9) return { hoursSource: 'estimate', loggedShare: 0 };
-  return { hoursSource: 'mixed', loggedShare: Math.min(0.999, Math.max(0.001, round(share, 3))) };
+  return sourceFromHours(all, logged);
 }
 
 function toReceipt(r: Row): Receipt {
@@ -99,8 +113,8 @@ export function sortRows(rows: readonly Row[]): Row[] {
   return [...rows].sort((a, b) => b.tenths - a.tenths || b.exact - a.exact || cmpKey(a.item.key, b.item.key) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
 }
 
-export function toMeasure(rows: readonly Row[]): Measure {
-  const src = sourceOf(rows);
+export function toMeasure(rows: readonly Row[], fallback?: SourceInfo): Measure {
+  const src = sourceOf(rows, fallback);
   return { hours: tenthsOf(rows) / 10, hoursSource: src.hoursSource, loggedShare: src.loggedShare, receipts: sortRows(rows).map(toReceipt) };
 }
 

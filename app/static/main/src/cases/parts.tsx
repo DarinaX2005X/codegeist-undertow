@@ -50,15 +50,13 @@ export function CaseStage({ c, area, spaceName }: { c: ReworkCase; area?: AreaRe
   const epicHref = c.epicKey ? s.issueLink(c.epicKey).href : undefined;
   return (
     <div className="ut-case-wrap uc-stage">
-      <div className="ut-case uc-stage__case" data-state="live" data-all={allUp || undefined}>
-        <div className="ut-case__water" aria-hidden />
-        <div className="ut-case__line" aria-hidden />
+      <div className="ut-case uc-stage__case" data-state="live" data-epic-only={c.epicOnly || undefined} data-all={allUp || undefined}>
         <article className="ut-sheet ut-case__page" data-under={!pageUp || undefined} data-failed={!!c.pageError || undefined} aria-label="Confluence page">
-          <header className="ut-case__sheethead">
+          {c.epicOnly ? <p className="ut-heading">Jira only</p> : <header className="ut-case__sheethead">
             <IconPage size={18} />
             <span className="ut-small">{pageUp ? `Confluence${spaceName ? `, ${spaceName}` : ''}` : c.pageError ? 'Confluence page, not written' : 'New Confluence page'}</span>
             {pageUp && <OutLink href={c.pageUrl!}>Open page</OutLink>}
-          </header>
+          </header>}
           <h4 className="ut-case__doctitle">
             Rework case: {c.areaName}, {period}
           </h4>
@@ -66,7 +64,7 @@ export function CaseStage({ c, area, spaceName }: { c: ReworkCase; area?: AreaRe
             {area
               ? `${c.areaName} lost ${fmtWhole(area.leak.hours)} hours to fixes and slower features in the ${period}, ${pct(c.plan.currentShare)} of its hours. `
               : `${c.areaName} loses ${pct(c.plan.currentShare)} of its hours to fixes and slower features. `}
-            The rework below costs {fmtWhole(c.plan.costHours)} hours and pays back in about {fmtH(c.plan.paybackWeeks?.mid ?? 0)} weeks.
+            The estimated {fmtH(c.plan.costHours)} hours would break even at the target rate in about {fmtH(c.plan.paybackWeeks?.mid ?? 0)} weeks.
           </p>
           {kinds.length > 0 && (
             <table className="ut-case__table">
@@ -83,8 +81,6 @@ export function CaseStage({ c, area, spaceName }: { c: ReworkCase; area?: AreaRe
           )}
         </article>
         <article className="ut-sheet ut-case__epic" data-under={!epicUp || undefined} aria-label="Jira epic">
-          <span className="ut-case__stack" aria-hidden />
-          <span className="ut-case__stack ut-case__stack--2" aria-hidden />
           <header className="ut-case__sheethead">
             <IconEpic size={18} />
             <span className="ut-small">{epicUp ? `Epic ${c.epicKey}` : `New epic${project ? ` in ${project}` : ''}`}</span>
@@ -136,35 +132,33 @@ export function Steps({ steps }: { steps: Step[] }) {
 /* ---------- hours back against hours spent ---------- */
 
 export function Balance({ b, areaName }: { b: HoursBalance; areaName: string }) {
-  const max = Math.max(b.cost, b.back, 1);
-  const w = (h: number) => `${(h / max) * 100}%`;
+  const covered = Math.max(0, Math.min(1, b.share));
   return (
     <div className="uc-balance">
-      <p className="ut-figure__num ut-fig-xl">
-        {fmtH(b.back)}
-        <span className="ut-figure__unit">h</span>
-      </p>
-      <p className="ut-figure__caption">
-        back in {areaName} so far, against the {fmtH(b.cost)} hours the rework {b.costIsPlanned ? 'was planned to cost' : 'cost'}
-      </p>
-      <div className="uc-balance__bars" role="img" aria-label={`${fmtH(b.back)} hours back of ${fmtH(b.cost)} hours spent, ${pct(b.share)}`}>
-        <div className="uc-balance__row">
-          <span className="ut-small">Spent on the rework</span>
-          <span className="uc-balance__track">
-            <span className="uc-balance__cost" style={{ width: w(b.cost) }} />
-          </span>
-          <span className="ut-fig-s">{fmtWhole(b.cost)} h</span>
-        </div>
-        <div className="uc-balance__row">
-          <span className="ut-small">Back since</span>
-          <span className="uc-balance__track">
-            <span className="uc-balance__back" style={{ width: w(b.back) }} />
-            <span className="uc-balance__even" style={{ left: w(b.cost) }} />
-          </span>
-          <span className="ut-fig-s">{pct(b.share)}</span>
-        </div>
+      <div className="uc-dial" role="img" aria-label={`${areaName} savings cover ${pct(b.share)} of the ${b.costIsPlanned ? 'planned' : 'actual'} cost`}>
+        <svg viewBox="0 0 220 182" aria-hidden>
+          <g fill="none" strokeWidth="9">
+            <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" pathLength="100" stroke="var(--land)" />
+            <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" pathLength="100" stroke="var(--sea-6)" strokeDasharray={`${covered*100} 100`} />
+          </g>
+          {Array.from({ length: 41 }, (_, i) => (
+            <path key={i} d={i % 10 ? 'M110 9v4' : 'M110 4v10'} stroke={i % 10 ? 'var(--rule-strong)' : 'var(--text-2)'} transform={`rotate(${i*6-120} 110 110)`} />
+          ))}
+          <g transform={`rotate(${covered*240-120} 110 110)`}>
+            <circle cx="110" cy="25" r="7" fill="var(--flare)" stroke="var(--inset)" strokeWidth="3" />
+          </g>
+          <g fontSize="11" fill="var(--text-2)" textAnchor="middle">
+            <text x="45" y="170">0</text><text x="175" y="170">100%</text>
+          </g>
+        </svg>
+        <div><b>{b.cost > 0 ? pct(b.share) : '—'}</b><span className="ut-small">cost recovered</span></div>
       </div>
-      {b.costIsPlanned && <p className="ut-small">No hours are logged on the epic yet, so the planned cost stands in.</p>}
+      <div className="uc-tally">
+        <div><span className="ut-small">{b.costIsPlanned ? 'Estimated cost' : 'Rework cost'}</span><b>{fmtH(b.cost)} h</b></div>
+        <div><span className="ut-small">Estimated time back</span><b>{fmtH(b.back)} h</b></div>
+        <div><span className="ut-label">{b.back < b.cost ? 'To break even' : 'Above cost'}</span><b>{fmtH(Math.abs(b.cost - b.back))} h</b></div>
+      </div>
+      {b.costIsPlanned && <p className="ut-small">No hours logged on the epic yet. The comparison uses the estimate.</p>}
     </div>
   );
 }
@@ -177,8 +171,9 @@ export interface WeekShare {
   all: number;
 }
 
+/** Every week keeps its place, a week with no recorded work too (share 0, drawn as a bare tick). */
 export function sharesOf(weeks: { weekStart: string; leak: number; all: number }[]): WeekShare[] {
-  return weeks.filter((w) => w.all > 0).map((w) => ({ weekStart: w.weekStart.slice(0, 10), share: w.leak / w.all, all: w.all }));
+  return weeks.map((w) => ({ weekStart: w.weekStart.slice(0, 10), share: w.all > 0 ? w.leak / w.all : 0, all: w.all }));
 }
 
 export function afterWeeks(weekly: WeeklyPoint[] | undefined): WeekShare[] {
@@ -199,8 +194,10 @@ export function CheckPlot({
   const W = 100 / Math.max(n, 1);
   const y = (v: number) => `${(v / max) * 100}%`;
   const b = pooled(before);
-  const a = after.length ? pooled(after.slice(0, windowWeeks)) : null;
+  const a = after.slice(0, windowWeeks).some((w) => w.all > 0) ? pooled(after.slice(0, windowWeeks)) : null;
   const label = (iso: string) => dateText(`${iso}T00:00:00Z`);
+  const weekTitle = (w: WeekShare) =>
+    w.all <= 0 ? `Week of ${label(w.weekStart)}: no work recorded` : `Week of ${label(w.weekStart)}: ${pct(w.share)} of ${fmtWhole(w.all)} h lost`;
   return (
     <figure className="uc-plot">
       <div
@@ -210,7 +207,7 @@ export function CheckPlot({
       >
         <div className="ut-check__surface" />
         {before.map((w, i) => (
-          <span key={`b${w.weekStart}`} className="ut-check__week" style={{ left: `${i * W}%`, width: `${W}%`, height: y(w.share) }} title={`Week of ${label(w.weekStart)}: ${pct(w.share)} of ${fmtWhole(w.all)} h lost`} />
+          <span key={`b${w.weekStart}`} className="ut-check__week" data-none={w.all <= 0 || undefined} data-zero={w.share <= 0 || undefined} style={{ left: `${i * W}%`, width: `${W}%`, height: y(w.share) }} title={weekTitle(w)} />
         ))}
         <span className="ut-check__rework" style={{ left: `${before.length * W}%`, width: `${W}%` }}>
           <span className="ut-small">{doneAt ? `Rework done ${dateText(doneAt)}` : 'Rework'}</span>
@@ -221,8 +218,10 @@ export function CheckPlot({
             className="ut-check__week"
             data-after
             data-late={i >= windowWeeks || undefined}
+            data-none={w.all <= 0 || undefined}
+            data-zero={w.share <= 0 || undefined}
             style={{ left: `${(before.length + 1 + i) * W}%`, width: `${W}%`, height: y(w.share) }}
-            title={`Week of ${label(w.weekStart)}: ${pct(w.share)} of ${fmtWhole(w.all)} h lost`}
+            title={weekTitle(w)}
           />
         ))}
         {!doneAt && <span className="uc-plot__wait" style={{ left: `${(before.length + 1) * W}%`, right: 0 }}><span className="ut-small">The weeks after the rework fill in here</span></span>}
@@ -243,7 +242,7 @@ export function CheckPlot({
       <figcaption className="uc-plot__axis">
         <span className="ut-small">{before[0] ? label(before[0].weekStart) : ''}</span>
         <span className="ut-small uc-plot__what">
-          Each column is one week: the share of the hours worked in {areaName} that went to fixes and slower features.
+          Each column shows one week. Deeper bars mean more time lost.
           {loadingAfter ? ' Adding up the weeks since the rework.' : ''}
         </span>
         <span className="ut-small">{after.length ? label(after[after.length - 1]!.weekStart) : ''}</span>

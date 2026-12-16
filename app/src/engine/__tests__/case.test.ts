@@ -187,6 +187,17 @@ describe('verdict', () => {
     expect(v.sentence).toContain('correlates');
   });
 
+  it('requires the hours saved to cover the cost, even with a strong drop', () => {
+    const v = verdict(caseRow({ actualCostHours: 150 }), after([18, 22, 18, 22, 18, 22]), SIX_WEEKS_LATER);
+    expect(v).toMatchObject({ state: 'not_clear', realisedSavingsHours: 120, paybackProgress: 0.8 });
+    expect(v.sentence).toContain('Another 30 h');
+  });
+
+  it('a backdated completion cannot use post-fix weeks to inflate the baseline', () => {
+    const row = caseRow({ reworkDoneAt: '2026-07-13T12:00:00Z' });
+    expect(verdict(row, [], SIX_WEEKS_LATER).beforeShare).toBe(0.38);
+  });
+
   it('activity changed by more than 40%: never paid off alone', () => {
     const v = verdict(caseRow(), after([36, 44, 36, 44, 36, 44], 200), SIX_WEEKS_LATER);
     expect(v.activityChanged).toBe(true);

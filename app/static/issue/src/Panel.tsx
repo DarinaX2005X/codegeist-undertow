@@ -3,7 +3,7 @@
 // Typical area: one calm sentence. Everything else is a state with its reason in words.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, Figure, IssueKey, Notice, TextLink } from '@kit';
+import { Button, Figure, IconAlert, IconInfo, IssueKey, Notice, TextLink } from '@kit';
 import type { ApiResponse } from '@contract';
 import type { AreaResult, Receipt } from '@engine-types';
 import { areaQuestion, issueQuestion } from '../../../src/agent/questions';
@@ -72,12 +72,12 @@ function Problem({ error, host, retry }: { error: { code: string; message: strin
   const openBtn = <Button variant="secondary" wide onClick={() => open && goTo(open)}>Open Undertow</Button>;
   switch (error.code) {
     case 'FORBIDDEN':
-      return <Notice title="Undertow shows nothing for this issue">{error.message} Ask a Jira admin for access to the projects the numbers cover.</Notice>;
+      return <Notice icon={<IconInfo size={20} />} title="Undertow shows nothing for this issue">{error.message} Ask a Jira admin for access to the projects the numbers cover.</Notice>;
     case 'NOT_SYNCED':
     case 'NOT_CONFIGURED':
       return (
         <div className="ut-issue__stack">
-          <Notice title="Undertow has not read your Jira yet">
+          <Notice icon={<IconInfo size={20} />} title="Undertow has not read your Jira yet">
             The first read takes a few minutes. When it is done, this panel shows what the area of an issue has cost.
           </Notice>
           {openBtn}
@@ -86,7 +86,7 @@ function Problem({ error, host, retry }: { error: { code: string; message: strin
     default:
       return (
         <div className="ut-issue__stack">
-          <Notice tone="problem" title="Undertow could not load this panel">
+          <Notice tone="problem" icon={<IconAlert size={20} />} title="Undertow could not load this panel">
             {error.message}
           </Notice>
           {error.retryable && (
@@ -115,7 +115,7 @@ function NoArea({ host }: { host: Host }) {
   const open = openInUndertow(host, '/settings');
   return (
     <div className="ut-issue__stack">
-      <Notice title="No numbers for this issue yet">
+      <Notice icon={<IconInfo size={20} />} title="No numbers for this issue yet">
         Undertow has not placed it in a product area. Its project may be outside the ones Undertow reads, it may have no component, or the first read of your Jira may still be running.
       </Notice>
       <TextLink href={open} onClick={open ? () => goTo(open) : undefined}>
@@ -140,12 +140,12 @@ function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host 
   const ratio = view.typicalLeakShare && view.typicalLeakShare > 0 ? a.leakShare / view.typicalLeakShare : undefined;
   return (
     <div className="ut-issue__stack">
-      <section className="ut-issue__lead" aria-label={`${name} has cost ${hours(a.leak.hours)} hours`}>
+      <section className="ut-issue__lead" aria-label={`${name} has ${hours(a.leak.hours)} combined hours`}>
         <Figure
           size="l"
           value={a.leak.hours}
           format={hours}
-          caption={`${name} lost to ${excess > 0 ? 'fixes and slower features' : 'bugs, incidents and reopened work'} ${when}`}
+          caption={`${excess > 0 ? "Fixes + estimated feature gap" : "Fixes"} in ${name} ${when}`}
           loggedShare={a.leak.loggedShare}
         />
         {view.rank > 0 && (
@@ -160,9 +160,11 @@ function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host 
 
       <section className="ut-issue__why" aria-label="Why this matters for this issue">
         <p className="ut-body">
-          {hours(fixes)} h went to bugs, incidents and reopened work{excess > 0 ? `, ${hours(excess)} h to features that took longer than elsewhere` : ''}. That is {pct(a.leakShare)} of the hours
-          worked in {name}
+          {pct(a.leakShare)} of the hours worked in {name} went to fixes and slower features
           {ratio && ratio >= 1.05 ? `, ${times(ratio)} the typical area’s ${pct(view.typicalLeakShare ?? 0)}` : ''}.
+        </p>
+        <p className="ut-small">
+          {hours(fixes)} h to bugs, incidents and reopened work{excess > 0 ? `, ${hours(excess)} h above typical feature effort elsewhere (estimate)` : ''}.
         </p>
         {t.status === 'clear' && t.multiplier !== undefined && (
           <p className="ut-small ut-issue__tax">
@@ -244,12 +246,11 @@ function Typical({ view, a, host }: { view: PanelView; a: AreaResult; host: Host
   return (
     <div className="ut-issue__stack">
       <section className="ut-issue__lead">
-        <Figure size="m" value={a.leak.hours} format={hours} caption={`${name} lost to fixes and slower features ${periodPhrase(view, a)}`} loggedShare={a.leak.hours > 0 ? a.leak.loggedShare : undefined} />
+        <Figure size="m" value={a.leak.hours} format={hours} caption={`Fixes and estimated feature gap in ${name} ${periodPhrase(view, a)}`} loggedShare={a.leak.hours > 0 ? a.leak.loggedShare : undefined} />
       </section>
       <p className="ut-body">
         That is {pct(a.leakShare)} of the hours worked there
-        {typical !== undefined && typical > 0 ? `; the typical area loses ${pct(typical)}` : ''}. Nothing here stands out
-        {view.rank > 0 && view.areaCount ? `, ${name} is ${ordinal(view.rank)} of ${view.areaCount} areas by hours lost` : ''}.
+        {typical !== undefined && typical > 0 ? `; the typical area loses ${pct(typical)}` : ''}. Nothing here stands out.
       </p>
       <TextLink href={link} onClick={link ? () => goTo(link) : undefined}>
         Open {name} in Undertow

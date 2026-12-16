@@ -302,6 +302,16 @@ describe('case builder step machine', () => {
     expect(w.jira.issues).toHaveLength(1 + w.plan.stories.length);
   });
 
+  it('two consumers receiving the identical job at the same time cannot both create issues', async () => {
+    const w = await world();
+    const event = await w.event();
+    const outcomes = await Promise.all([runCase(w.deps, event), runCase(w.deps, event)]);
+    expect(outcomes.sort()).toEqual(['done', 'dropped']);
+    expect(w.jira.issues).toHaveLength(1 + w.plan.stories.length);
+    expect(w.conf.posts()).toBe(1);
+    expect((await getJob(w.kv, event.jobId))?.state).toBe('done');
+  });
+
   it('a second run that arrives while one holds the case is dropped', async () => {
     const w = await world();
     await w.kv.set(`lease:case:${w.caseId}`, { jobId: 'other', at: NOW }, 600);

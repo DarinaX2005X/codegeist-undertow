@@ -2,9 +2,10 @@
 // already invested, all hours, weekly series. Every number is a Measure whose receipts sum to it.
 import type { Area, AreaResult, DatasetId, FeatureTax, IssueFact, MapResult, PeriodKey, Settings, WeeklyPoint } from './types';
 import { NO_AREA, resolveAreas, type ItemAreas, type Resolved } from './attribution';
-import { addWeekly, hoursIn, type Item } from './items';
+import { MAX_STRETCH_WORKING_DAYS } from './estimate';
+import { addWeekly, cappedIn, hoursIn, type Item } from './items';
 import { periodBounds } from './period';
-import { apportion, sourceOf, tenthsOf, toMeasure, type Row, type RowInput } from './receipts';
+import { apportion, sourceFromHours, sourceOf, tenthsOf, toMeasure, type Row, type RowInput } from './receipts';
 import {
   WEEK,
   breakMode,
@@ -50,6 +51,7 @@ interface Acc {
   reopened: RowInput[];
   invested: RowInput[];
   all: number;
+  allLogged: number;
   issues: Set<Item>;
   done: { item: Item; weight: number }[];
   wkUnplanned: number[];
@@ -62,20 +64,22 @@ function otherNames(ia: ItemAreas, areaId: string, names: Map<string, Area>): st
   return ia.areas.filter((a) => a.areaId !== areaId).map((a) => names.get(a.areaId)?.name ?? NO_AREA.name);
 }
 
-function sourceNote(h: number, logged: number): string | undefined {
+const CAPPED_NOTE = `capped at ${MAX_STRETCH_WORKING_DAYS} working days in progress`;
+
+function sourceNote(h: number, logged: number, capped = false): string | undefined {
   if (h <= 0 || h - logged <= 1e-9) return undefined;
-  if (logged <= 1e-9) return 'estimated from time in progress';
-  return `${fmtPct(logged / h)} from worklogs, the rest estimated from time in progress`;
+  const base = logged <= 1e-9 ? 'estimated from time in progress' : `${fmtPct(logged / h)} from worklogs, the rest estimated from time in progress`;
+  return capped ? `${base}; ${CAPPED_NOTE}` : base;
 }
 
-function issueReason(item: Item, ia: ItemAreas, areaId: string, names: Map<string, Area>, w: number, h: number, logged: number, what: string): string {
+function issueReason(item: Item, ia: ItemAreas, areaId: string, names: Map<string, Area>, w: number, h: number, logged: number, what: string, capped: boolean): string {
   const others = otherNames(ia, areaId, names);
   const parts = [`${item.typeName}: ${weightPhrase(w, h)} ${what}${others.length ? ` (also in ${others.join(', ')})` : ''}`];
   if (item.subtaskKeys.length) parts.push(`includes ${item.subtaskKeys.length} sub-task${item.subtaskKeys.length > 1 ? 's' : ''}`);
   if (item.reopenCount && (item.kind === 'bug' || item.kind === 'incident')) parts.push(item.reopenCount === 1 ? 'reopened once' : `reopened ${item.reopenCount} times`);
   if (ia.inheritedFrom?.length) parts.push(`no area of its own, linked to ${ia.inheritedFrom.join(', ')}`);
   if (ia.matchedBy) parts.push(`area matched from "${ia.matchedBy}"`);
-  const src = sourceNote(h, logged);
+  const src = sourceNote(h, logged, capped);
   if (src) parts.push(src);
   return parts.join('; ');
 }
@@ -130,6 +134,7 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
         reopened: [],
         invested: [],
         all: 0,
+        allLogged: 0,
         issues: new Set(),
         done: [],
         wkUnplanned: new Array<number>(nWeeks).fill(0),
@@ -152,15 +157,17 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
     if (hP.h > 0 || doneInP) counted.add(item);
     if (hP.h > 0 && hP.h - hP.logged > 1e-9) estimatedIssues++;
     const lf = hP.h > 0 ? hP.logged / hP.h : item.hoursSource === 'logged' ? 1 : 0;
+    const capP = cappedIn(item, P.fromMs, P.toMs);
     for (const { areaId, weight: w } of ia.areas) {
       const acc = accOf(areaId);
       if (hP.h > 0) {
         acc.all += w * hP.h;
+        acc.allLogged += w * hP.logged;
         acc.issues.add(item);
         addWeekly(item, P.fromMs, P.toMs, week0, nWeeks, w, acc.wkAll);
       }
       const row = (bucket: RowInput[], h: number, logged: number, what: string): void => {
-        bucket.push({ item, weight: w, hours: h, loggedFraction: h > 0 ? logged / h : lf, exact: w * h, reason: issueReason(item, ia, areaId, names, w, h, logged, what) });
+        bucket.push({ item, weight: w, hours: h, loggedFraction: h > 0 ? logged / h : lf, exact: w * h, reason: issueReason(item, ia, areaId, names, w, h, logged, what, capP) });
       };
       if ((item.kind === 'bug' || item.kind === 'incident') && hP.h > 0) {
         row(item.kind === 'bug' ? acc.bugs : acc.incidents, hP.h, hP.logged, 'in the period');
@@ -175,7 +182,7 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
         const rh = hoursIn(item, from, P.toMs);
         if (rh.h > 0) {
           const others = otherNames(ia, areaId, names);
-          const src = sourceNote(rh.h, rh.logged);
+          const src = sourceNote(rh.h, rh.logged, cappedIn(item, from, P.toMs));
           acc.reopened.push({
             item,
             weight: w,
@@ -241,7 +248,8 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
       })();
       const took = perPoint ? `${unit(d.value)} over ${d.units} point${d.units === 1 ? '' : 's'}` : `took ${fmtHours(d.effort)}`;
       const share = w < 0.9999 ? ` (${fraction(w)} counted here, also in ${others.join(', ')})` : '';
-      return `${d.item.typeName} finished ${fmtDate(d.item.doneAt ?? 0)}: ${took}${share}`;
+      const capped = cappedIn(d.item, Number.NEGATIVE_INFINITY, d.item.firstReopen ?? Number.POSITIVE_INFINITY) ? ` (${CAPPED_NOTE})` : '';
+      return `${d.item.typeName} finished ${fmtDate(d.item.doneAt ?? 0)}: ${took}${capped}${share}`;
     };
     const zeroRows = (why: string): Row[] =>
       apportion(
@@ -313,7 +321,9 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
     const total = [...bugs, ...incidents, ...reopened];
     const { tax, rows: taxRows } = featureTax(acc);
     const leakRows = tax.status === 'clear' ? [...total, ...taxRows] : total;
-    const leak = toMeasure(leakRows);
+    // an empty number of this area takes the source of the area's hours
+    const areaSource = sourceFromHours(acc.all, acc.allLogged);
+    const leak = toMeasure(leakRows, areaSource);
     const allHours = round1(acc.all);
     allTenths += Math.round(allHours * 10);
     const weekly: WeeklyPoint[] = [];
@@ -330,9 +340,14 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
     const res: AreaResult = {
       area: acc.area,
       leak,
-      unplanned: { bugs: toMeasure(bugs), incidents: toMeasure(incidents), reopened: toMeasure(reopened), total: toMeasure(total) },
+      unplanned: {
+        bugs: toMeasure(bugs, areaSource),
+        incidents: toMeasure(incidents, areaSource),
+        reopened: toMeasure(reopened, areaSource),
+        total: toMeasure(total, areaSource),
+      },
       featureTax: tax,
-      invested: toMeasure(apportion(acc.invested)),
+      invested: toMeasure(apportion(acc.invested), areaSource),
       allHours,
       leakShare: allHours > 0 ? round(leak.hours / allHours, 3) : 0,
       issueCount: acc.issues.size,
@@ -383,7 +398,14 @@ export function computeMapResolved(r: Resolved, settings: Settings, periodKey: P
     totals: {
       leak: results.reduce((s, x) => s + x.leakTenths, 0) / 10,
       allHours: allTenths / 10,
-      hoursSource: sourceOf(allLeakRows).hoursSource,
+      // the source of the headline number; a map that leaks nothing takes the source of all its hours
+      hoursSource: sourceOf(
+        allLeakRows.filter((x) => x.exact > 0),
+        sourceFromHours(
+          [...accs.values()].reduce((s, a) => s + a.all, 0),
+          [...accs.values()].reduce((s, a) => s + a.allLogged, 0),
+        ),
+      ).hoursSource,
       issues: counted.size,
     },
     notes,

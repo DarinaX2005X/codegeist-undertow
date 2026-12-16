@@ -7,6 +7,7 @@ import type {
   DebtNote,
   HoursSource,
   Job,
+  Kind,
   MapResult,
   PeriodKey,
   Receipt,
@@ -100,6 +101,12 @@ export interface IssueContextView {
   rank: number;
   similar: Receipt[];
   warn: boolean;
+  /** From src/issue standing(): how the area compares with the others (optional; the panel works without). */
+  areaCount?: number;
+  typicalLeakShare?: number;
+  typicalLeakHours?: number;
+  period?: { key: PeriodKey; label: string };
+  issueKind?: Kind;
 }
 
 /** What the chosen projects hold, so a person sees which issue types catch the work before choosing what counts as unplanned. */
@@ -130,7 +137,7 @@ export interface UiApi {
   getOverview: [void, Overview];
   getMap: [{ dataset: DatasetId; period: PeriodKey }, MapView];
   getArea: [{ dataset: DatasetId; period: PeriodKey; areaId: string }, AreaView];
-  getDevActivity: [{ dataset: DatasetId; areaId: string }, DevActivity];
+  getDevActivity: [{ dataset: DatasetId; areaId: string; period?: PeriodKey }, DevActivity];
   startSync: [{ dataset: DatasetId }, Job];
   getJob: [{ jobId: string }, Job];
   saveSettings: [{ patch: Partial<Omit<Settings, 'version'>>; expectedVersion: number }, Settings];
@@ -145,6 +152,9 @@ export interface UiApi {
   markReworkDone: [{ caseId: string; doneAt?: string }, ReworkCase];
   seedSample: [void, SeedState];
   getSeed: [void, SeedState];
+  /** Rovo/MCP only stages a private draft. The author explicitly saves it here. */
+  getNoteDraft: [{ token: string }, DebtNote];
+  saveDebtNote: [{ token: string }, DebtNote];
   removeSample: [void, SeedState];
   getIssueContext: [{ issueKey: string }, IssueContextView];
 }
@@ -171,6 +181,8 @@ export const UI_API_NAMES: readonly UiApiName[] = [
   'markReworkDone',
   'seedSample',
   'getSeed',
+  'getNoteDraft',
+  'saveDebtNote',
   'removeSample',
   'getIssueContext',
 ] as const;
@@ -226,11 +238,11 @@ export interface ActionApi {
   log_debt_note: [{ hours: number; note: string; area?: string; issueKey?: string }, DebtNote];
   build_case: [
     { area: string; period?: string; hourlyRate?: number },
-    { caseId: string; state: ReworkCase['state']; epicKey?: string; pageUrl?: string; plan: Pick<CasePlan, 'costHours' | 'savingsPerWeek' | 'paybackWeeks'> & { stories: string[] } },
+    { state: 'preview'; plan: Pick<CasePlan, 'costHours' | 'savingsPerWeek' | 'paybackWeeks'> & { stories: string[] } },
   ];
   create_rework_epic: [
     { area: string; period?: string },
-    { caseId: string; state: ReworkCase['state']; epicKey?: string; plan: Pick<CasePlan, 'costHours' | 'savingsPerWeek' | 'paybackWeeks'> & { stories: string[] } },
+    { state: 'preview'; plan: Pick<CasePlan, 'costHours' | 'savingsPerWeek' | 'paybackWeeks'> & { stories: string[] } },
   ];
   check_payoff: [
     { area?: string; caseId?: string },
@@ -260,7 +272,7 @@ export const ACTION_LIMITS = {
   debtHoursMin: 0.25,
   debtHoursMax: 40,
   debtNoteMaxChars: 500,
-  buildCaseWaitSeconds: 40,
+  noteDraftSeconds: 1800,
 } as const;
 
 // ---------- Selfcheck (web trigger, development only) ----------

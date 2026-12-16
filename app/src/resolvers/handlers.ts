@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 // The UI API: one handler per name of contract.ts > UiApi. Handlers throw `ApiFailure` for answers the screen must
 // show in words; the routing table turns it into `{ ok: false, error }`. Identity is the context's accountId, never the payload.
 import type { AreaView, CaseOverrides, DevActivity, IssueContextView, Overview, SeedState, SpaceInfo, UiApiName, UiData, UiPayload } from '../api/contract';
 import { fail, ok } from '../api/respond';
-import type { ApiResponse } from '../api/contract';
+import { ACTION_LIMITS, type ApiResponse } from '../api/contract';
+import { standing } from '../issue/warn';
 import { planCase } from '../engine/plan';
 import { similarIssues } from '../engine/similar';
 import { verdict, verdictFor } from '../engine/verdict';
@@ -16,7 +18,7 @@ import { settingsFor, settingsHash } from '../storage/config';
 import type { CaseEventBody } from '../storage/events';
 import { createJob, getJob, loadDatasetState, patchJob, saveDatasetState } from '../storage/jobstate';
 import { KV } from '../storage/kvs';
-import { checkPatch, loadSettings, saveSettings } from '../storage/settings';
+import { checkPatch, defaultSettings, loadSettings, saveSettings } from '../storage/settings';
 import { bundledCases, bundledNotes } from './bundled';
 import {
   ApiFailure,
@@ -30,6 +32,7 @@ import {
   sampleSource,
   viewDataset,
   assertMayRead,
+  assertOwner,
   deniedProjects,
 } from './dataset';
 import { devPort, seedPort } from './ports';
@@ -82,9 +85,9 @@ function cleanOverrides(v: unknown): CaseOverrides | undefined {
 export function makeHandlers(svc: Services): Handlers {
   const defaultPeriod = async () => (await loadSettings(svc.kv)).defaultPeriod;
 
-  const casesOf = async (dataset: 'sample' | 'site', user: Settings): Promise<ReworkCase[]> => {
+  const casesOf = async (dataset: 'sample' | 'site', user: Settings, accountId: string): Promise<ReworkCase[]> => {
     await svc.migrate();
-    const stored = await svc.repo.listCases(dataset);
+    const stored = (await svc.repo.listCases(dataset)).filter(c => c.createdBy === accountId);
     return dataset === 'sample' ? [...bundledCases(svc.now(), user), ...stored] : stored;
   };
 
@@ -145,25 +148,61 @@ export function makeHandlers(svc: Services): Handlers {
     return { caseId: id, job };
   };
 
+  const noteDraft = async (token: unknown, accountId: string): Promise<DebtNote> => {
+    if (typeof token !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(token)) throw new ApiFailure('INVALID_INPUT', 'Invalid draft link.');
+    const draft = await svc.kv.get<DebtNote>(KV.draft(token));
+    if (!draft || draft.authorId !== accountId || !draft.areaId || Date.parse(svc.now()) - Date.parse(draft.createdAt) >= ACTION_LIMITS.noteDraftSeconds * 1000) throw new ApiFailure('FORBIDDEN', 'This draft has expired or belongs to another account. Ask for a new draft.');
+    const result = await mapAccess(svc, accountId, draft.dataset, await defaultPeriod());
+    if (!result.map.areas.some(a => a.area.id === draft.areaId)) throw new ApiFailure('AREA_NOT_FOUND', 'The selected area is no longer on this map.');
+    return draft;
+  };
+
   const h: Handlers = {
+    async getNoteDraft(p, ctx) {
+      return noteDraft(asObj(p).token, requireViewer(ctx.accountId));
+    },
+
+    async saveDebtNote(p, ctx) {
+      const accountId = requireViewer(ctx.accountId);
+      const draft = await noteDraft(asObj(p).token, accountId);
+      const notes = (await svc.repo.listDebtNotes(draft.dataset)).filter(n => n.authorId === accountId);
+      const saved = notes.find(n => n.noteId === draft.noteId);
+      if (saved) return saved;
+      const now = svc.now();
+      if (notes.filter(n => Date.parse(now) - Date.parse(n.createdAt) < 3600000).length >= 20) {
+        throw new ApiFailure('RATE_LIMITED', 'You have saved 20 notes in the last hour. Please try again later.');
+      }
+      const row = { ...draft, createdAt: now };
+      try {
+        await svc.repo.addDebtNote(row);
+      } catch (e) {
+        // A second tab may have saved the same immutable draft first. The SQL primary key fences it.
+        const existing = (await svc.repo.listDebtNotes(draft.dataset)).find(n => n.noteId === row.noteId && n.authorId === accountId);
+        if (!existing) throw e;
+        return existing;
+      }
+      return row;
+    },
+
     async getOverview(_p, ctx) {
       const accountId = requireViewer(ctx.accountId);
       const [settings, admin, confluence, sample, view] = await Promise.all([
         loadSettings(svc.kv),
         isJiraAdmin(svc.jira()).catch(() => false),
         confluenceConnected(accountId),
-        sampleSource(svc),
+        sampleSource(svc, accountId),
         viewDataset(svc, 'site'),
       ]);
-      const started = await autoSync(svc, accountId, view);
+      const privateSite = (settings.ownerAccountId && settings.ownerAccountId !== accountId) || (view.state.readAs && view.state.readAs !== accountId);
+      const started = privateSite ? undefined : await autoSync(svc, accountId, view);
       const job = started ?? view.job;
       const data: Overview = {
-        settings,
+        settings: privateSite ? defaultSettings() : settings,
         isJiraAdmin: admin,
         confluenceConnected: confluence,
         datasets: {
           sample: { source: sample.source, ...(sample.projectKey ? { projectKey: sample.projectKey } : {}) },
-          site: { configured: settings.projectKeys.length > 0, ...(view.state.lastSyncAt ? { lastSyncAt: view.state.lastSyncAt } : {}), ...(job ? { job } : {}) },
+          site: privateSite ? { configured: false } : { configured: settings.projectKeys.length > 0, ...(view.state.lastSyncAt ? { lastSyncAt: view.state.lastSyncAt } : {}), ...(job ? { job } : {}) },
         },
       };
       return data;
@@ -185,8 +224,8 @@ export function makeHandlers(svc: Services): Handlers {
       const a = await mapAccess(svc, accountId, dataset, period);
       const area = a.map.areas.find((x) => x.area.id === areaId);
       if (!area) throw new ApiFailure('AREA_NOT_FOUND', `There is no area “${areaId}” in this map.`, { candidates: a.map.areas.slice(0, 8).map((x) => x.area.id) });
-      const similarCases = (await casesOf(dataset, a.view.userSettings)).filter((c) => c.areaId === areaId);
-      const stored = a.view.source === 'bundled' ? [] : await svc.repo.listDebtNotes(dataset, areaId);
+      const similarCases = (await casesOf(dataset, a.view.userSettings, accountId)).filter((c) => c.areaId === areaId);
+      const stored = (await svc.repo.listDebtNotes(dataset, areaId)).filter(n => n.authorId === accountId);
       const notes: DebtNote[] = a.view.source === 'bundled' || dataset === 'sample' ? [...bundledNotes(svc.now()).filter((n) => n.areaId === areaId), ...stored] : stored;
       const view: AreaView = { ...area, similarCases, debtNotes: notes };
       return view;
@@ -196,11 +235,11 @@ export function makeHandlers(svc: Services): Handlers {
       const accountId = requireViewer(ctx.accountId);
       const dataset = requireDataset(asObj(p).dataset);
       const areaId = requireAreaId(asObj(p).areaId);
-      const a = await mapAccess(svc, accountId, dataset, await defaultPeriod());
+      const a = await mapAccess(svc, accountId, dataset, requirePeriod(asObj(p).period, await defaultPeriod()));
       const area = a.map.areas.find((x) => x.area.id === areaId);
       if (!area) throw new ApiFailure('AREA_NOT_FOUND', `There is no area “${areaId}” in this map.`);
       if (a.view.source === 'bundled') {
-        const none: DevActivity = { available: false, reason: 'The bundled sample has no linked code. Put the sample into your Jira, or analyse your own projects, to see pull requests here.', pullRequests: [], deployments: [], teams: [] };
+        const none: DevActivity = { available: false, reason: 'Team suggestions use real Jira assignees. Open your own project to see them.', pullRequests: [], deployments: [], teams: [] };
         return none;
       }
       const keys = area.leak.receipts.slice(0, 10).map((r) => r.issueKey);
@@ -213,11 +252,13 @@ export function makeHandlers(svc: Services): Handlers {
       const settings = await loadSettings(svc.kv);
       let keys: string[];
       if (dataset === 'site') {
+        assertOwner(accountId, settings.ownerAccountId);
         keys = settings.projectKeys;
         if (!keys.length) throw new ApiFailure('NOT_CONFIGURED', 'Choose the Jira projects to analyse first.');
       } else {
         const seed = await readSeed(svc);
         if (seed?.state !== 'done' || !seed.projectKey) throw new ApiFailure('INVALID_INPUT', 'The sample project is not in your Jira yet. Put the sample into Jira first.');
+        assertOwner(accountId, seed.accountId);
         keys = [seed.projectKey];
       }
       const denied = await projectsNotBrowsable(svc.jira(), keys);
@@ -227,17 +268,21 @@ export function makeHandlers(svc: Services): Handlers {
     },
 
     async getJob(p, ctx) {
-      requireViewer(ctx.accountId);
+      const accountId = requireViewer(ctx.accountId);
       const id = asObj(p).jobId;
       if (typeof id !== 'string' || !id || id.length > 80) throw new ApiFailure('INVALID_INPUT', 'Which job?');
       const job = await getJob(svc.kv, id);
       if (!job) throw new ApiFailure('INVALID_INPUT', 'That job is no longer there. Reload the page.');
+      if (job.dataset === 'site') assertOwner(accountId, (await loadSettings(svc.kv)).ownerAccountId);
+      if (job.dataset === 'sample') assertOwner(accountId, (await readSeed(svc))?.accountId);
       return job;
     },
 
     async saveSettings(p, ctx) {
       const accountId = requireViewer(ctx.accountId);
       const body = asObj(p);
+      const settings = await loadSettings(svc.kv);
+      assertOwner(accountId, settings.ownerAccountId);
       const expected = Number(body.expectedVersion);
       if (!Number.isInteger(expected) || expected < 1) throw new ApiFailure('INVALID_INPUT', 'The settings version is missing. Reload the page.');
       const check = checkPatch(body.patch);
@@ -247,7 +292,15 @@ export function makeHandlers(svc: Services): Handlers {
         const no = check.patch.projectKeys.filter((k) => !mine.has(k));
         if (no.length) throw new ApiFailure('INVALID_INPUT', `You cannot open ${no.join(', ')}, so it cannot be analysed as you.`);
       }
-      const res = await saveSettings(svc.kv, check, expected, accountId);
+      // Serialise the read/version check/write so two simultaneous setup attempts cannot claim the same site.
+      if (!await svc.kv.setIfAbsent('settings-write', true, 30)) throw new ApiFailure('VERSION_CONFLICT', 'Another change is being saved. Please reload and try again.');
+      let res;
+      try {
+        assertOwner(accountId, (await loadSettings(svc.kv)).ownerAccountId);
+        res = await saveSettings(svc.kv, check, expected, accountId);
+      } finally {
+        await svc.kv.delete('settings-write');
+      }
       if (!res.ok) throw new ApiFailure('VERSION_CONFLICT', 'The settings were changed somewhere else since you opened them. Review the current values and save again.', { current: res.current });
       if (res.factsChanged) {
         const st = await loadDatasetState(svc.kv, 'site');
@@ -299,12 +352,12 @@ export function makeHandlers(svc: Services): Handlers {
       const dataset = requireDataset(given.dataset);
       const areaId = requireAreaId(given.areaId);
       const period = requirePeriod(given.periodKey, await defaultPeriod());
-      const view = await viewDataset(svc, dataset);
+      const view = await viewDataset(svc, dataset, accountId);
       if (view.source === 'bundled') throw new ApiFailure('INVALID_INPUT', 'A case is a real epic and a real page. Put the sample into your Jira first, then build the case there.');
       let epicProjectKey = typeof body.epicProjectKey === 'string' ? body.epicProjectKey.trim().toUpperCase() : '';
-      if (dataset === 'sample') epicProjectKey = (await sampleSource(svc)).projectKey ?? epicProjectKey;
+      if (dataset === 'sample') epicProjectKey = (await sampleSource(svc, accountId)).projectKey ?? epicProjectKey;
       if (!PROJECT_KEY.test(epicProjectKey)) throw new ApiFailure('INVALID_INPUT', 'Choose the Jira project for the epic.');
-      const spaceId = typeof body.spaceId === 'string' && body.spaceId.length <= 40 ? body.spaceId : undefined;
+      const spaceId = body.withPage !== false && typeof body.spaceId === 'string' && body.spaceId.length <= 40 ? body.spaceId : undefined;
       await assertMayWriteTargets(epicProjectKey, spaceId);
 
       // the plan is worked out again here from the stored facts: the client's copy only says which costs and targets were edited
@@ -314,18 +367,30 @@ export function makeHandlers(svc: Services): Handlers {
       if (Array.isArray(given.stories)) for (const s of given.stories) if (isObj(s) && typeof s.clusterKey === 'string' && Number.isFinite(Number(s.costHours))) storyCosts[s.clusterKey] = Math.min(2000, Math.max(0, Number(s.costHours)));
       let plan: CasePlan;
       try {
-        plan = planCase(a.map, facts, areaId, a.view.settings, {
+        plan = planCase(a.map, facts, areaId, a.view.settings, cleanOverrides({
           ...(given.afterWindowWeeks !== undefined ? { afterWindowWeeks: Number(given.afterWindowWeeks) } : {}),
           ...(given.targetShare !== undefined ? { targetShare: Number(given.targetShare) } : {}),
           storyCosts,
-        });
+        }));
       } catch (e) {
         return engineFailure(e);
       }
+      if (body.withPage === true && !spaceId) throw new ApiFailure('INVALID_INPUT', 'Choose a Confluence space or create the Jira epic only.');
       if (plan.paybackWeeks === null) throw new ApiFailure('NO_CASE_POSSIBLE', 'This area leaks no more than a typical area, so there is no case to build.');
 
+      // Never silently write a different set of stories than the user reviewed.
+      if (!Array.isArray(given.stories) || given.stories.length !== plan.stories.length ||
+          given.currentShare !== plan.currentShare || plan.stories.some((story, i) => {
+            const reviewed = (given.stories as Record<string, unknown>[])[i];
+            return reviewed?.clusterKey !== story.clusterKey || reviewed.title !== story.title ||
+              !Array.isArray(reviewed.receipts) || reviewed.receipts.length !== story.receipts.length ||
+              story.receipts.some((r, j) => ((reviewed.receipts as Record<string, unknown>[])[j])?.issueKey !== r.issueKey);
+          })) {
+        throw new ApiFailure('VERSION_CONFLICT', 'The source issues changed after this preview. Reopen the case and review the new stories before creating them.');
+      }
+
       // a double click, or two tabs, return the case already being built
-      const guard = `casejob:${dataset}:${areaId}:${accountId}`;
+      const guard = `casejob:${dataset}:${createHash('sha256').update(JSON.stringify([areaId, accountId])).digest('hex')}`;
       const now = svc.now();
       const caseId = svc.newId();
       const jobId = svc.newId();
@@ -333,6 +398,7 @@ export function makeHandlers(svc: Services): Handlers {
         const prior = await svc.kv.get<{ caseId: string; jobId: string }>(guard);
         const job = prior ? await getJob(svc.kv, prior.jobId) : undefined;
         if (prior && job) return { caseId: prior.caseId, job };
+        throw new ApiFailure('JOB_RUNNING', 'Another request is starting this case. Open Cases to follow its progress.');
       }
       await svc.migrate();
       const area = a.map.areas.find((x) => x.area.id === areaId);
@@ -345,6 +411,7 @@ export function makeHandlers(svc: Services): Handlers {
         createdAt: now,
         createdBy: accountId,
         state: 'draft',
+        ...(!spaceId ? { epicOnly: true } : {}),
         plan,
         baseline: { weeks: area.weekly.map((w) => ({ weekStart: w.weekStart, leak: w.leak, all: w.all })) },
         storyKeys: [],
@@ -383,11 +450,12 @@ export function makeHandlers(svc: Services): Handlers {
       const id = asObj(p).caseId;
       if (typeof id !== 'string' || !id || id.length > 80) throw new ApiFailure('INVALID_INPUT', 'Which case?');
       await svc.migrate();
-      const user = await loadSettings(svc.kv);
+      const user = (await viewDataset(svc, 'sample', accountId)).userSettings;
       const bundled = bundledCases(svc.now(), user).find((c) => c.caseId === id);
       if (bundled) return bundled;
       const stored = await svc.repo.getCase(id);
       if (!stored) throw new ApiFailure('INVALID_INPUT', 'That case does not exist, or it was removed.');
+      assertOwner(accountId, stored.createdBy);
       await assertMayRead(svc, accountId, stored.dataset, await loadDatasetState(svc.kv, stored.dataset));
       return stored;
     },
@@ -395,10 +463,9 @@ export function makeHandlers(svc: Services): Handlers {
     async listCases(p, ctx) {
       const accountId = requireViewer(ctx.accountId);
       const dataset = requireDataset(asObj(p).dataset);
-      const user = await loadSettings(svc.kv);
-      const view = await viewDataset(svc, dataset);
+      const view = await viewDataset(svc, dataset, accountId);
       if (view.source === 'jira') await assertMayRead(svc, accountId, dataset, view.state);
-      return casesOf(dataset, user);
+      return casesOf(dataset, view.userSettings, accountId);
     },
 
     async markReworkDone(p, ctx) {
@@ -411,7 +478,7 @@ export function makeHandlers(svc: Services): Handlers {
       if (body.doneAt !== undefined && body.doneAt !== null && body.doneAt !== '') {
         const t = typeof body.doneAt === 'string' ? Date.parse(body.doneAt) : NaN;
         if (Number.isNaN(t)) throw new ApiFailure('INVALID_INPUT', 'That is not a date.');
-        if (t > Date.parse(now) + 86_400_000) throw new ApiFailure('INVALID_INPUT', 'The rework cannot be done in the future.');
+        if (t > Date.parse(now)) throw new ApiFailure('INVALID_INPUT', 'The rework cannot be done in the future.');
         doneAt = new Date(t).toISOString();
       }
       await svc.migrate();
@@ -421,9 +488,12 @@ export function makeHandlers(svc: Services): Handlers {
         if (bundledCases(now, user).some((x) => x.caseId === id)) throw new ApiFailure('INVALID_INPUT', 'The sample’s past cases are fixed examples. Build a case on your own data to mark it done.');
         throw new ApiFailure('INVALID_INPUT', 'That case does not exist, or it was removed.');
       }
-      const view = await viewDataset(svc, c.dataset);
+      assertOwner(accountId, c.createdBy);
+      const view = await viewDataset(svc, c.dataset, accountId);
       await assertMayRead(svc, accountId, c.dataset, view.state);
       const facts = await factsOf(svc, view);
+      if (c.state !== 'done') throw new ApiFailure('INVALID_INPUT', 'Finish building this case before marking the rework done.');
+      if (c.reworkDoneAt) throw new ApiFailure('VERSION_CONFLICT', 'This rework was already marked done. Reload to see its status.');
       const next: ReworkCase = { ...c, reworkDoneAt: doneAt };
       next.verdict = verdictFor(next, facts, view.settings, now);
       const saved = await svc.repo.updateCase(next, c.version);
@@ -464,7 +534,7 @@ export function makeHandlers(svc: Services): Handlers {
       const user = await loadSettings(svc.kv);
       let forbidden: ApiFailure | undefined;
       for (const dataset of ['site', 'sample'] as const) {
-        if (dataset === 'sample' && (await sampleSource(svc)).source !== 'jira') continue;
+        if (dataset === 'sample' && (await sampleSource(svc, accountId)).source !== 'jira') continue;
         // the same gate as the map: the viewer must be able to browse every project the stored numbers cover
         const state = await loadDatasetState(svc.kv, dataset);
         try {
@@ -487,18 +557,25 @@ export function makeHandlers(svc: Services): Handlers {
         const areaId = fact.areas[0];
         const area = map?.areas.find((x) => x.area.id === areaId);
         if (!map || !area) return { dataset, rank: 0, similar: [], warn: false } satisfies IssueContextView;
-        const ranked = map.areas.filter((x) => x.area.source !== 'none');
-        const rank = ranked.findIndex((x) => x.area.id === area.area.id) + 1;
-        const others = ranked.filter((x) => x.area.id !== area.area.id && x.allHours > 0).map((x) => x.leakShare);
-        const typical = others.length ? median(others) : 0;
-        const warn = rank > 0 && rank <= 3 && area.leak.hours >= 10 && area.leakShare >= typical * 1.25 && area.leakShare - typical >= 0.03;
+        const st = standing(map.areas, area.area.id);
         const facts = await svc.repo.loadFacts(dataset);
         const candidates = similarIssues(fact.summary, facts, area.area.id, 3, { settings, excludeKey: key });
         // only issues of projects the viewer may browse
         const projects = [...new Set(candidates.map((r) => r.issueKey.slice(0, r.issueKey.lastIndexOf('-'))))];
         const denied = new Set(projects.length ? await deniedProjects(svc, accountId, dataset, [...new Set([...state.projectKeys, issueProject, ...projects])]) : []);
         const similar = candidates.filter((r) => !denied.has(r.issueKey.slice(0, r.issueKey.lastIndexOf('-'))));
-        return { dataset, area: withoutReceipts(area), rank, similar, warn } satisfies IssueContextView;
+        return {
+          dataset,
+          area: withoutReceipts(area),
+          rank: st.rank,
+          similar,
+          warn: st.warn,
+          areaCount: st.areaCount,
+          typicalLeakShare: st.typicalLeakShare,
+          typicalLeakHours: st.typicalLeakHours,
+          period: { key: map.period.key, label: map.period.label },
+          issueKind: fact.kind,
+        } satisfies IssueContextView;
       }
       if (forbidden) throw forbidden;
       return { dataset: 'site', rank: 0, similar: [], warn: false } satisfies IssueContextView;

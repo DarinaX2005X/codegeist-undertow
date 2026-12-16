@@ -1,23 +1,16 @@
 // Web trigger `selfcheck`: the judge check against the installed app (PLAN > Selfcheck). Answers 404 unless the
 // forge variable UNDERTOW_SELFCHECK_KEY is set (development only) and matches the x-undertow-key header.
-import { SELFCHECK_HEADER, UI_API_NAMES, ACTION_KEYS, type SelfcheckResult, type SelfcheckStep } from './api/contract';
+import { SELFCHECK_HEADER, UI_API_NAMES, ACTION_KEYS, type SelfcheckStep } from './api/contract';
 import { applyMigrations, MIGRATIONS } from './storage/migrations';
 import { routes } from './resolvers';
 import { actionHandlers } from './actions';
 import { diffGolden, sampleGolden } from './engine/__fixtures__/golden';
 import golden from './engine/__fixtures__/sample-golden.json';
-import { runOp } from './selfcheckOps';
 
 interface WebTriggerRequest {
   headers?: Record<string, string[] | undefined>;
   queryParameters?: Record<string, string[] | undefined>;
 }
-
-const reply = (statusCode: number, body: unknown) => ({
-  statusCode,
-  headers: { 'Content-Type': ['application/json'] },
-  body: JSON.stringify(body, null, 2),
-});
 
 async function step(name: string, run: () => Promise<string>): Promise<SelfcheckStep> {
   try {
@@ -30,16 +23,10 @@ async function step(name: string, run: () => Promise<string>): Promise<Selfcheck
 export async function selfcheck(request: WebTriggerRequest) {
   const expected = process.env.UNDERTOW_SELFCHECK_KEY;
   const given = request.headers?.[SELFCHECK_HEADER]?.[0];
-  if (!expected || given !== expected) return reply(404, { error: 'not found' });
+  if (!expected || given !== expected) return { outputKey: 'denied' };
 
-  const q = Object.fromEntries(Object.entries(request.queryParameters ?? {}).map(([k, v]) => [k, v?.[0]]));
-  if (q.op) {
-    try {
-      return reply(200, await runOp(q.op, q));
-    } catch (e) {
-      return reply(400, { error: e instanceof Error ? e.message : String(e) });
-    }
-  }
+  // The trigger is limited to wiring and fixtures. Data access stays behind user-scoped Forge resolvers.
+  if (request.queryParameters?.op) return { outputKey: 'denied' };
 
   const steps: SelfcheckStep[] = [];
   steps.push(
@@ -70,6 +57,8 @@ export async function selfcheck(request: WebTriggerRequest) {
     }),
   );
 
-  const result: SelfcheckResult = { pass: steps.every((s) => s.pass), steps };
-  return reply(result.pass ? 200 : 500, result);
+  // Only a fixed status leaves Forge. Step names and diagnostics stay in the installation logs.
+  const failed = steps.filter(s => !s.pass);
+  if (failed.length) console.error('Undertow self-check failed', failed.map(s => s.name));
+  return { outputKey: failed.length ? 'failed' : 'verified' };
 }

@@ -3,8 +3,8 @@
 // Nothing here estimates, rounds on its own or asks a model: the engine's numbers go out as they are.
 import type { ActionData, ActionKey, ActionResult, ErrorCode } from '../api/contract';
 import { ACTION_LIMITS } from '../api/contract';
-import { NO_AREA, clusterStories, computeMap, planCase, resolveAreas, similarIssues, verdict, verdictFor, NO_CASE_SENTENCE, EngineError } from '../engine';
-import { hashHex, mean, round1, toMs } from '../engine/util';
+import { NO_AREA, clusterStories, computeMap, planCase, resolveAreas, similarIssues, verdictFor, NO_CASE_SENTENCE, EngineError } from '../engine';
+import { mean, round1, toMs } from '../engine/util';
 import type { Area, AreaResult, CasePlan, DatasetId, DebtNote, MapResult, PeriodKey, Receipt, ReworkCase, Settings, Verdict } from '../engine/types';
 import { loadSampleCases, loadSampleDebtNotes, anchorOf } from '../sample';
 import * as input from './input';
@@ -21,9 +21,11 @@ interface Open {
   now: string;
 }
 
-function link(o: Pick<Open, 'base'>, areaId?: string, periodKey?: string): string {
+function link(o: Pick<Open, 'base' | 'b'>, areaId?: string, periodKey?: string): string {
   const path = areaId ? `${o.base}/area/${encodeURIComponent(areaId)}` : o.base;
-  return periodKey ? `${path}?period=${encodeURIComponent(periodKey)}` : path;
+  const params = new URLSearchParams({ dataset: o.b.dataset });
+  if (periodKey) params.set('period', periodKey);
+  return `${path}?${params}`;
 }
 
 function failure(o: Pick<Open, 'b' | 'base'> | undefined, code: ErrorCode, message: string, extra: { candidates?: string[]; areaId?: string; periodKey?: string } = {}): ActionResult<never> {
@@ -52,6 +54,9 @@ export function makeHandlers(deps: ActionDeps): Handlers {
       return { ok: false, result: failure(o, 'FORBIDDEN', 'Undertow could not tell who is asking, so it cannot answer. Ask again from Jira or from a signed-in client.') };
     }
     if (b.dataset === 'site' && o.accountId) {
+      if ((b.readAs && b.readAs !== o.accountId) || (b.settings.ownerAccountId && b.settings.ownerAccountId !== o.accountId)) {
+        return { ok: false, result: failure(o, 'FORBIDDEN', 'This Jira analysis belongs to another account. Ask them for the published case or try the sample in Undertow.') };
+      }
       const denied = await deps.deniedProjects(o.accountId, b);
       if (denied.length) {
         return { ok: false, result: failure(o, 'FORBIDDEN', `This map covers projects you cannot open (${joinList(denied.slice(0, 5))}). Ask a Jira admin for access, or build your own scope in Undertow.`) };
@@ -92,7 +97,7 @@ export function makeHandlers(deps: ActionDeps): Handlers {
 
   /** Stored cases plus, on the sample, its two bundled past cases; verdicts always recomputed from the facts. */
   async function casesOf(o: Open): Promise<ReworkCase[]> {
-    const stored = await deps.listCases(o.b.dataset);
+    const stored = o.accountId ? (await deps.listCases(o.b.dataset)).filter(c => c.createdBy === o.accountId) : [];
     const bundled = o.b.dataset === 'sample' ? loadSampleCases(anchorOf(o.now)) : [];
     const seen = new Set(stored.map((c) => c.caseId));
     const all = [...stored, ...bundled.filter((c) => !seen.has(c.caseId))];
@@ -109,7 +114,7 @@ export function makeHandlers(deps: ActionDeps): Handlers {
 
   /** Stored notes plus, on the sample, its bundled developer notes. */
   async function notesOf(o: Open, areaId: string): Promise<DebtNote[]> {
-    const stored = await deps.listNotes(o.b.dataset, areaId);
+    const stored = o.accountId ? (await deps.listNotes(o.b.dataset, areaId)).filter(n => n.authorId === o.accountId) : [];
     const bundled = o.b.dataset === 'sample' ? loadSampleDebtNotes(anchorOf(o.now)).filter((n) => n.areaId === areaId) : [];
     return [...stored, ...bundled].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.noteId < b.noteId ? -1 : 1));
   }
@@ -460,8 +465,8 @@ export function makeHandlers(deps: ActionDeps): Handlers {
 
     const hours = Math.round(hrs.value * 100) / 100;
     const moduleKey = String(payload.context?.moduleKey ?? '');
-    const bucket = Math.floor(toMs(o.now) / 600_000);
-    const noteId = `n-${hashHex(`${accountId}|${o.b.dataset}|${area?.id ?? ''}|${key.value ?? ''}|${hours}|${note.value}|${bucket}`)}`;
+    if (!area) return failure(o, 'INVALID_INPUT', 'Choose an analysed area or an issue in that area to attach the note.');
+    const noteId = deps.newId();
     const row: DebtNote = {
       noteId,
       dataset: o.b.dataset,
@@ -473,29 +478,22 @@ export function makeHandlers(deps: ActionDeps): Handlers {
       createdAt: o.now,
       source: /mcp/i.test(moduleKey) ? 'mcp' : 'rovo',
     };
-    const existing = (await deps.listNotes(o.b.dataset)).find((n) => n.noteId === noteId);
-    if (!existing) await deps.addNote(row);
-
-    const target = [area ? area.name : undefined, key.value].filter(Boolean);
-    let sentence = `${existing ? 'This note was already logged a moment ago' : 'Logged'} ${fmtHours(hours)} of lost time${target.length ? ` against ${joinList(target as string[])}` : ''}.`;
-    sentence += ' It is kept as a developer note, apart from the hours measured from Jira, and shows in Undertow' + (area ? ` under ${area.name}` : '') + '.';
-    if (key.value && !issueKnown) sentence += ` ${key.value} is not among the analysed issues, so it is saved as given.`;
-    if (!area) sentence += ' No area was given or found, so it is not attached to an area.';
-    sentence += o.b.dataset === 'sample' ? ' It was saved in the sample product, not in your Jira data.' : '';
+    await deps.stageNote(row);
+    const sentence = `Draft for ${area.name}: ${fmtHours(hours)} of lost time. Review and save it in Undertow within 30 minutes. No time has been logged.`
+      + (key.value && !issueKnown ? ` ${key.value} is not among the analysed issues.` : '') + sampleNote(o.b);
     return {
       ok: true,
       dataset: o.b.dataset,
       summary: sentence,
-      openInUndertow: link(o, area?.id),
-      data: existing ?? row,
+      openInUndertow: `${link(o, area.id, o.b.settings.defaultPeriod)}&draft=${encodeURIComponent(noteId)}`,
+      data: row,
     };
   };
 
-  async function startCaseFor(payload: ActionPayload<'build_case' | 'create_rework_epic'>, withPage: boolean): Promise<ActionResult<ActionData<'build_case'>>> {
+  async function previewCaseFor(payload: ActionPayload<'build_case' | 'create_rework_epic'>, withPage: boolean): Promise<ActionResult<ActionData<'build_case'>>> {
     const opened = await open(payload, true);
     if (!opened.ok) return opened.result;
     const { o } = opened;
-    const accountId = o.accountId as string;
     const pk = periodOf(o, payload.period);
     if (!pk.ok) return pk.result;
     const rate = withPage ? input.num((payload as ActionPayload<'build_case'>).hourlyRate, 'The hourly rate', false) : ({ ok: true, value: undefined } as const);
@@ -509,21 +507,6 @@ export function makeHandlers(deps: ActionDeps): Handlers {
     if (ar.area.id === NO_AREA.id) return failure(o, 'INVALID_INPUT', 'Issues without an area cannot get a rework case. Give them an area first, then ask again.', { periodKey: pk.key });
 
     const s = o.b.settings;
-    const epicProjectKey = o.b.dataset === 'sample' ? s.sampleProjectKey : s.epicProjectKey;
-    if (!epicProjectKey) {
-      return failure(
-        o,
-        'NOT_CONFIGURED',
-        o.b.dataset === 'sample'
-          ? 'The sample product is not in your Jira yet, so there is nowhere to create its epic. Put the sample into Jira from Undertow first (it takes a few minutes), or ask for a case on your own data.'
-          : 'No Jira project is chosen for rework epics. Choose one in Undertow settings, then ask again.',
-        { areaId: ar.area.id, periodKey: pk.key },
-      );
-    }
-    if (withPage && !s.confluenceSpaceId) {
-      return failure(o, 'NOT_CONFIGURED', 'No Confluence space is chosen for the case page. Choose one in Undertow settings, or create only the epic instead.', { areaId: ar.area.id, periodKey: pk.key });
-    }
-
     let plan: CasePlan;
     try {
       plan = planCase(map, o.b.facts, ar.area.id, { ...s, ...(rate.value !== undefined ? { hourlyRate: rate.value } : {}) });
@@ -535,48 +518,6 @@ export function makeHandlers(deps: ActionDeps): Handlers {
       return failure(o, 'NO_CASE_POSSIBLE', `${NO_CASE_SENTENCE}: ${name} lost ${fmtPct(plan.currentShare)} of its hours, the median of the other areas is ${fmtPct(plan.targetShare)}, so a rework would not pay back.`, { areaId: ar.area.id, periodKey: pk.key });
     }
 
-    const existing = (await deps.listCases(o.b.dataset)).find((c) => c.areaId === ar.area.id && (c.state !== 'done' || toMs(o.now) - toMs(c.createdAt) < 600_000));
-    if (existing) {
-      const link2 = existing.epicKey ? ` (epic ${existing.epicKey})` : '';
-      return failure(
-        o,
-        existing.state === 'failed' ? 'INTERNAL' : 'JOB_RUNNING',
-        existing.state === 'failed'
-          ? `The last case for ${name}${link2} stopped before it was finished. Open it in Undertow to retry the step that failed.`
-          : `A case for ${name}${link2} is already ${existing.state === 'done' ? 'built a moment ago' : 'being built'}. Open it in Undertow instead of making a second one.`,
-        { areaId: ar.area.id, periodKey: pk.key },
-      );
-    }
-
-    const caseId = `case-${deps.newId()}`;
-    const keep = ar.weekly.filter((w) => toMs(w.weekStart) + 7 * 86_400_000 <= toMs(o.now));
-    const weeksKept = keep.length >= 8 ? keep : ar.weekly;
-    const row: ReworkCase = {
-      caseId,
-      dataset: o.b.dataset,
-      areaId: ar.area.id,
-      areaName: name,
-      createdAt: o.now,
-      createdBy: accountId,
-      state: 'draft',
-      plan,
-      baseline: { weeks: weeksKept.map((w) => ({ weekStart: w.weekStart, leak: w.leak, all: w.all })) },
-      storyKeys: [],
-      verdict: { state: 'waiting', weeksAfter: 0, windowWeeks: plan.afterWindowWeeks, beforeShare: plan.currentShare, activityChanged: false, sentence: '' },
-      version: 1,
-    };
-    row.verdict = verdict(row, [], o.now);
-    const started = await deps.startCase(row, {
-      caseId,
-      dataset: o.b.dataset,
-      accountId,
-      epicProjectKey,
-      ...(withPage && s.confluenceSpaceId ? { spaceId: s.confluenceSpaceId } : {}),
-      ...(withPage ? {} : { epicOnly: true }),
-    });
-    const got = await deps.waitForCase(caseId, started.jobId, ACTION_LIMITS.buildCaseWaitSeconds * 1000);
-    const c = got.case ?? row;
-
     const lead = datasetLead(o.b);
     const storyTitles = plan.stories.map((x) => x.title);
     const savings = plan.savingsPerWeek;
@@ -584,43 +525,19 @@ export function makeHandlers(deps: ActionDeps): Handlers {
     if (plan.money) plain += ` At ${plan.money.rate} ${plan.money.currency} per hour the rework costs ${moneyPhrase(plan.costHours, plan.money.rate, plan.money.currency)}.`;
     plain += ` Undertow will check ${plan.afterWindowWeeks} weeks after the rework whether the leak fell.`;
 
-    let sentence: string;
-    let ok = true;
-    let errorOut: ActionResult<never>['error'];
-    if (c.state === 'failed') {
-      ok = false;
-      errorOut = { code: 'INTERNAL', message: failureOf(c) ?? 'The case could not be built. Open it in Undertow to retry.' };
-      sentence = `Building the case for ${name} stopped: ${errorOut.message}${c.epicKey ? ` The epic ${c.epicKey} exists.` : ''}`;
-    } else if (c.state === 'done' || c.state === 'epic_updated' || (!withPage && c.state === 'stories_created')) {
-      const made = [c.epicKey ? `epic ${c.epicKey}` : 'the epic', ...(withPage ? [c.pageUrl ? 'a Confluence page' : ''] : [])].filter(Boolean);
-      sentence = `${lead}, the rework case for ${name} is built: ${joinList(made)} with ${plain}`;
-      if (withPage && !c.pageUrl) sentence += ` The Confluence page was not created${c.pageError ? `: ${c.pageError}` : ''}. The epic is there; Undertow can retry the page.`;
-    } else {
-      sentence = `${lead}, the rework case for ${name} is being built (step: ${stepWord(c.state)}). It carries ${plain} The epic${withPage ? ' and page' : ''} appear in Jira${withPage ? ' and Confluence' : ''} as the steps finish; Undertow shows the progress.`;
-    }
-    sentence += syncNote(o.b) + sampleNote(o.b);
-
-    const data = {
-      caseId,
-      state: c.state,
-      ...(c.epicKey ? { epicKey: c.epicKey } : {}),
-      ...(withPage && c.pageUrl ? { pageUrl: c.pageUrl } : {}),
-      plan: { costHours: plan.costHours, savingsPerWeek: plan.savingsPerWeek, paybackWeeks: plan.paybackWeeks, stories: storyTitles },
-    };
+    const params = new URLSearchParams({ dataset: o.b.dataset, period: map.period.key });
+    if (!withPage) params.set('epicOnly', '1');
+    const target = withPage ? 'Jira epic, stories and Confluence page' : 'Jira epic and stories';
     return {
-      ok,
+      ok: true,
       dataset: o.b.dataset,
       period: map.period,
       hoursSource: ar.leak.hoursSource,
-      summary: sentence,
-      openInUndertow: link(o, ar.area.id, map.period.key),
-      data,
-      ...(errorOut ? { error: errorOut } : {}),
+      summary: `${lead}, ${name} preview for ${periodPhrase(map.period)} (${measureBasis(ar.leak)}). ${plain} Review and confirm the ${target} in Undertow. Nothing has been created.` + syncNote(o.b) + sampleNote(o.b),
+      openInUndertow: `${o.base}/area/${encodeURIComponent(ar.area.id)}/case?${params}`,
+      data: { state: 'preview', plan: { costHours: plan.costHours, savingsPerWeek: savings, paybackWeeks: plan.paybackWeeks, stories: storyTitles } },
     };
   }
-
-  const stepWord = (s: ReworkCase['state']): string =>
-    ({ draft: 'queued', epic_created: 'epic created', stories_created: 'stories created', links_created: 'issues linked', page_created: 'page created', epic_updated: 'finishing', done: 'done', failed: 'failed' })[s];
 
   return {
     get_area_cost,
@@ -628,8 +545,8 @@ export function makeHandlers(deps: ActionDeps): Handlers {
     explain_area,
     find_similar_bugs,
     log_debt_note,
-    build_case: (payload) => startCaseFor(payload, true),
-    create_rework_epic: (payload) => startCaseFor(payload, false) as Promise<ActionResult<ActionData<'create_rework_epic'>>>,
+    build_case: (payload) => previewCaseFor(payload, true),
+    create_rework_epic: (payload) => previewCaseFor(payload, false) as Promise<ActionResult<ActionData<'create_rework_epic'>>>,
     check_payoff,
   };
 }

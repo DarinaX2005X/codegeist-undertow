@@ -10,7 +10,7 @@ import { startSync } from '../jobs/sync';
 import { settingsFor, settingsHash } from '../storage/config';
 import { getJob, isStale, loadDatasetState, type DatasetState, type JobEnvelope } from '../storage/jobstate';
 import { KV } from '../storage/kvs';
-import { loadSettings } from '../storage/settings';
+import { defaultSettings, loadSettings } from '../storage/settings';
 import { bundledFacts, bundledMap } from './bundled';
 import type { Services } from './services';
 
@@ -43,6 +43,7 @@ export function requireViewer(accountId: string | undefined): string {
 }
 
 interface SeedRecordLite {
+  accountId?: string;
   state?: string;
   projectKey?: string;
   anchor?: string;
@@ -53,27 +54,31 @@ export async function readSeed(svc: Services): Promise<SeedRecordLite | undefine
 }
 
 /** `jira` once the sample project exists in the judge's Jira and has been synced through the real adapter; else the bundled one. */
-export async function sampleSource(svc: Services): Promise<{ source: 'bundled' | 'jira'; projectKey?: string }> {
+export async function sampleSource(svc: Services, accountId?: string): Promise<{ source: 'bundled' | 'jira'; projectKey?: string }> {
   const seed = await readSeed(svc);
   if (seed?.state === 'done' && seed.projectKey) {
     const st = await loadDatasetState(svc.kv, 'sample');
+    if (accountId && st.readAs && accountId !== st.readAs) return { source: 'bundled' };
     if (st.lastSyncAt) return { source: 'jira', projectKey: seed.projectKey };
   }
   return { source: 'bundled', ...(seed?.projectKey ? { projectKey: seed.projectKey } : {}) };
 }
 
-/** Projects the viewer cannot browse among those a stored map covers; cached ten minutes per viewer and dataset. */
-export async function deniedProjects(svc: Services, accountId: string, dataset: DatasetId, keys: readonly string[]): Promise<string[]> {
-  if (!keys.length) return [];
-  const cacheKey = KV.perm(accountId, dataset);
-  const hit = await svc.kv.get<{ keys: string[]; denied: string[] }>(cacheKey);
-  if (hit && JSON.stringify(hit.keys) === JSON.stringify([...keys].sort())) return hit.denied;
-  const denied = await projectsNotBrowsable(svc.jira(), keys);
-  await svc.kv.set(cacheKey, { keys: [...keys].sort(), denied }, 600);
-  return denied;
+/** No shared permission cache. A project grant alone does not imply access to its restricted issues and worklogs. */
+export async function deniedProjects(svc: Services, _accountId: string, _dataset: DatasetId, keys: readonly string[]): Promise<string[]> {
+  return projectsNotBrowsable(svc.jira(), keys);
+}
+
+export const PRIVATE_MAP = 'Only the person who synced these projects can open this analysis. Use the sample, or ask for the published Jira epic or Confluence page.';
+
+export function assertOwner(accountId: string, owner?: string): void {
+  if (owner && owner !== accountId) throw new ApiFailure('FORBIDDEN', PRIVATE_MAP);
 }
 
 export async function assertMayRead(svc: Services, accountId: string, dataset: DatasetId, state: DatasetState): Promise<void> {
+  assertOwner(accountId, state.readAs);
+  if (state.lastSyncAt && !state.readAs) throw new ApiFailure('FORBIDDEN', PRIVATE_MAP);
+  if (dataset === 'site') assertOwner(accountId, (await loadSettings(svc.kv)).ownerAccountId);
   const denied = await deniedProjects(svc, accountId, dataset, state.projectKeys);
   if (denied.length) {
     throw new ApiFailure('FORBIDDEN', `This map covers projects you cannot open (${denied.join(', ')}). Ask for access, or build a map of your own projects in settings.`);
@@ -90,10 +95,11 @@ export interface DatasetView {
   job?: JobEnvelope;
 }
 
-export async function viewDataset(svc: Services, dataset: DatasetId): Promise<DatasetView> {
-  const userSettings = await loadSettings(svc.kv);
+export async function viewDataset(svc: Services, dataset: DatasetId, accountId?: string): Promise<DatasetView> {
+  const stored = await loadSettings(svc.kv);
+  const userSettings = dataset === 'sample' && accountId && stored.ownerAccountId && accountId !== stored.ownerAccountId ? defaultSettings() : stored;
   const state = await loadDatasetState(svc.kv, dataset);
-  const source = dataset === 'sample' ? (await sampleSource(svc)).source : 'jira';
+  const source = dataset === 'sample' ? (await sampleSource(svc, accountId)).source : 'jira';
   const job = state.lastJobId ? await getJob(svc.kv, state.lastJobId) : undefined;
   return { dataset, source, userSettings, settings: settingsFor(dataset, userSettings), state, ...(job ? { job } : {}) };
 }
@@ -105,6 +111,7 @@ export const isRunning = (job?: Job): boolean => !!job && (job.state === 'queued
  * as themselves. Best effort: a failure here never breaks the screen the viewer asked for.
  */
 export async function autoSync(svc: Services, accountId: string, v: DatasetView): Promise<JobEnvelope | undefined> {
+  if (v.userSettings.ownerAccountId !== accountId || v.state.readAs !== accountId) return undefined;
   if (v.dataset !== 'site' || v.source !== 'jira' || !v.userSettings.projectKeys.length || !v.state.lastSyncAt || isRunning(v.job) || !isStale(v.state, svc.now())) return undefined;
   try {
     const r = await startSync(svc.syncDeps, { dataset: 'site', accountId, projectKeys: v.userSettings.projectKeys, lookbackDays: v.userSettings.lookbackDays, mode: 'auto' });
@@ -125,7 +132,7 @@ export interface MapAccess {
 /** The map of a dataset and period for a viewer: permission check, snapshot or computation, staleness, running job. */
 export async function mapAccess(svc: Services, accountId: string, dataset: DatasetId, period: PeriodKey): Promise<MapAccess> {
   await svc.migrate();
-  const view = await viewDataset(svc, dataset);
+  const view = await viewDataset(svc, dataset, accountId);
   const now = svc.now();
   if (view.source === 'bundled') return { map: bundledMap(now, period, view.userSettings), stale: false, view };
 

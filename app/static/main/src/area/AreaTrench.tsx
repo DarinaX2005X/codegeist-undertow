@@ -1,167 +1,160 @@
-// The area's own trench, cut open: what its lost hours are made of, drawn as the section draws them. Bugs, incidents
-// and reopened work lie in layers from the surface down, the hours slower features cost lie hatched at the bottom,
-// one stratum per issue. Each layer is labelled on the seabed beside it with a leader line, and each label opens the
-// issues of its layer. The figure under the floor is the whole leak.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { Button, IconBug, IconFeature, IconIncident, IconReopen, IssueKey } from '@kit';
 import type { Area, LossKind } from '@kit';
-import { fmtH, r1 } from '../api/adapter';
+import { fmtH } from '../api/adapter';
+import { useShell } from '../shell/context';
 
-export interface TrenchLayer {
-  kind: LossKind;
-  label: string;
-  icon: ReactNode;
-  note: string;
+const kinds = [
+  { kind: 'bug', name: 'Bugs', short: 'Bugs', Icon: IconBug },
+  { kind: 'incident', name: 'Incidents', short: 'Incidents', Icon: IconIncident },
+  { kind: 'reopened', name: 'Reopened work', short: 'Reopened', Icon: IconReopen },
+  { kind: 'feature', name: 'Feature delays', short: 'Delays', Icon: IconFeature },
+] as const;
+
+const width = 200;
+const height = 240;
+const samples = 80;
+
+// The sides are interpolated. Every depth reading is at the centre and uses the same linear hour scale.
+// Use a slight asymmetry for the shelves, with zero displacement at both ends and at the sounding.
+function floor(x: number, i: number, layer: number) {
+  const p = x * 2 - 1;
+  const shoulder = Math.sin(11 * p + 8 * i + layer / 7) * .09 + Math.sin(22 * p + 5 * i) * .03;
+  const u = p + (1 - p * p) * p * (shoulder + .17 * Math.sin(i + 3 * p + layer / 15));
+  const t = Math.max(0, 1 - Math.abs(u));
+  return t * t * (3 - 2 * t);
 }
 
-const SKY = 18; // above the waterline
-const RIDGE = 10; // the seabed shoulder below the surface
-const LABEL_GAP = 58;
-
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(0);
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    setW(ref.current.clientWidth);
-    const ro = new ResizeObserver(([e]) => e && setW(e.contentRect.width));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, w] as const;
+function section(depth: number, i: number, layer = 0) {
+  const ease = Math.exp(-layer / 26);
+  const points = [];
+  for (let j = 0; j <= samples; j++) {
+    const x = j / samples;
+    const y = depth * ease * floor(x, i, layer) + layer * 9;
+    points.push(`${(i + x) * width} ${y.toFixed(2)}`);
+  }
+  return 'M' + points.join('L');
 }
 
-export function AreaTrench({
-  area, layers, depth, totalLabel, onOpen,
-}: {
+function axis(max: number) {
+  const magnitude = Math.pow(10, Math.floor(Math.log10(max / 4)));
+  const step = Math.max(.1, [1, 2, ...(magnitude >= 1 ? [2.5] : []), 5, 10].map(v => magnitude * v).find(v => v >= max / 4) ?? 1);
+  const count = Math.ceil(max / step);
+  return { limit: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => i * step) };
+}
+
+interface SurveyProps {
   area: Area;
-  layers: TrenchLayer[];
-  /** px of depth for the whole leak */
-  depth: number;
-  totalLabel: string;
-  onOpen: (kind: LossKind) => void;
-}) {
-  const [ref, width] = useWidth();
-  const [hover, setHover] = useState<LossKind | null>(null);
-  const narrow = width > 0 && width < 520;
-  const x0 = narrow ? 12 : 28;
-  const tw = narrow ? 92 : 136; // trench width at its floor
-  const wall = 10;
-  const x1 = x0 + wall + tw + wall;
-  const labelX = x1 + (narrow ? 28 : 64);
+  onOpen: (kind: LossKind, name: string) => void;
+}
 
-  const g = useMemo(() => {
-    const total = area.lostHours;
-    const s = total > 0 ? depth / total : 0;
-    let cum = 0;
-    const bands = layers
-      .map((l) => {
-        const issues = area.issues.filter((i) => i.kind === l.kind);
-        const hours = r1(issues.reduce((t, i) => t + i.hours, 0));
-        const y0 = SKY + cum * s;
-        cum += hours;
-        const y1 = SKY + cum * s;
-        const strata: { y: number; basis: string }[] = [];
-        let c = y0;
-        issues.forEach((i, k) => {
-          c += i.hours * s;
-          if (k < issues.length - 1) strata.push({ y: c, basis: i.basis });
-        });
-        return { ...l, hours, n: issues.length, y0, y1, strata };
-      })
-      .filter((b) => b.hours > 0);
-    // labels at the middle of their layer, pushed apart so none overlaps
-    let last = -Infinity;
-    const placed = bands.map((b) => {
-      const want = Math.max((b.y0 + b.y1) / 2, SKY + 22);
-      const y = Math.max(want, last + LABEL_GAP);
-      last = y;
-      return { ...b, ly: y };
-    });
-    const floor = SKY + Math.max(depth, RIDGE + 24);
-    const height = Math.max(floor + 76, last + 48);
-    return { bands: placed, floor, height };
-  }, [area, layers, depth]);
-
-  const trench = `M0 ${SKY + RIDGE} H${x0} L${x0 + wall} ${g.floor} H${x0 + wall + tw} L${x1} ${SKY + RIDGE} H${width} V${g.height} H0 Z`;
-  const inner = `M${x0} ${SKY} L${x0 + wall} ${g.floor} H${x0 + wall + tw} L${x1} ${SKY} Z`;
-  const tint = (y: number) => `var(--sea-${Math.min(6, 1 + Math.floor(((y - SKY) / Math.max(1, g.floor - SKY)) * 5))})`;
-
+export function AreaTrench({ area, onOpen }: SurveyProps) {
+  const s = useShell();
+  const id = 'ut-cross-' + useId().replace(/:/g, '');
+  const { limit, ticks } = axis(Math.max(...Object.values(area.byKind), .1));
+  const sections = useMemo(() => kinds.map(({ kind, ...label }, i) => {
+    const hours = area.byKind[kind];
+    const depth = height * hours / limit;
+    const issues = area.issues.filter(row => row.kind === kind);
+    const outline = section(depth, i);
+    const terrain = Array.from({ length: 27 }, (_, j) => section(depth, i, j + 1)).join('');
+    // Keep the full list in the drawer. At dense scales a line on every boundary would hide the water.
+    let total = 0;
+    let last = 0;
+    const seams: { y: number; estimated: boolean }[] = [];
+    for (const row of issues) {
+      total += row.hours;
+      const y = height * total / limit;
+      if (y - last >= 4 && depth - y > 3) {
+        seams.push({ y, estimated: row.basis === 'estimated' });
+        last = y;
+      }
+    }
+    return { kind, hours, depth, issues, outline, terrain, seams, ...label };
+  }), [area, limit]);
+  const [index, setIndex] = useState(() => sections.findIndex(v => v.hours === Math.max(...sections.map(k => k.hours))));
+  const chosen = sections[index]!;
+  const share = chosen.hours / area.lostHours * 100;
+  const pct = share > 0 && share < 1 ? '<1' : share < 100 && share > 99 ? '>99' : String(Math.round(share));
+  const n = chosen.issues.length;
+  const top = chosen.issues.slice(0, 3);
   return (
-    <div className="ut-trench" ref={ref} style={{ height: g.height }}>
-      {width > 0 && (
-        <svg className="ut-trench__svg" width={width} height={g.height} aria-hidden>
-          <defs>
-            <pattern id="ut-trench-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <path d="M0 0V7" className="ut-sounding__hatch" />
-            </pattern>
-            <clipPath id="ut-trench-clip">
-              <path d={inner} />
-            </clipPath>
-          </defs>
-          <rect x="0" y={SKY} width={width} height={RIDGE + 2} fill="var(--sea-1)" />
-          <g clipPath="url(#ut-trench-clip)">
-            {g.bands.map((b) => (
-              <g key={b.kind} className="ut-trench__band" data-on={hover === b.kind || undefined}>
-                <rect x={x0} y={b.y0} width={x1 - x0} height={Math.max(0.5, b.y1 - b.y0)} fill={tint((b.y0 + b.y1) / 2)} />
-                {b.kind === 'feature' && <rect x={x0} y={b.y0} width={x1 - x0} height={b.y1 - b.y0} fill="url(#ut-trench-hatch)" />}
-                {b.strata.map((st, i) => (
-                  <path key={i} d={`M${x0} ${st.y} H${x1}`} className="ut-trench__stratum" data-basis={st.basis} />
-                ))}
-                <path d={`M${x0} ${b.y1} H${x1}`} className="ut-trench__seam" />
+    <section className="ut-cross" aria-label="Combined hours by category">
+      <div className="ut-cross__plot">
+        <div className="ut-cross__drawing">
+          <svg aria-hidden viewBox="0 0 800 260" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor="var(--sea-2)" />
+                <stop offset=".65" stopColor="var(--sea-4)" />
+                <stop offset="1" stopColor="var(--sea-5)" />
+              </linearGradient>
+              <linearGradient id={id + 'hot'} x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor="var(--sea-3)" />
+                <stop offset="1" stopColor="var(--sea-6)" />
+              </linearGradient>
+              <linearGradient id={id + 'earth'} x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor="var(--land)" stopOpacity=".66" />
+                <stop offset="1" stopColor="var(--inset)" />
+              </linearGradient>
+            </defs>
+            <rect width="800" height="260" fill={`url(#${id}earth)`} />
+            {sections.map((v, i) => (
+              <g key={v.kind}>
+                <clipPath id={id + i}><path d={v.outline + 'Z'} /></clipPath>
+                <path fill="none" stroke="var(--land-edge)" strokeWidth=".8" opacity=".47" d={v.terrain} />
+                <path fill={`url(#${id}${i === index ? 'hot' : ''})`} d={v.outline + 'Z'} />
+                <g clipPath={`url(#${id}${i})`}>
+                  {v.seams.map(({y, estimated}) => <path key={y} d={`M${width * i} ${y}h200`} stroke="var(--field)" strokeWidth="1" opacity=".52" strokeDasharray={estimated ? '4 3' : undefined} />)}
+                  {i === index && <path fill="var(--sea-6)" opacity=".3" d={`M${width * i + 100} 0l-45 ${v.depth}h90Z`} />}
+                </g>
+                <path fill="none" stroke="var(--sea-6)" strokeWidth="2" vectorEffect="non-scaling-stroke" d={v.outline} />
               </g>
             ))}
-          </g>
-          <path d={trench} className="ut-sounding__ground" />
-          <path d={`M0 ${SKY + RIDGE} H${x0} L${x0 + wall} ${g.floor} H${x0 + wall + tw} L${x1} ${SKY + RIDGE} H${width}`} className="ut-sounding__bed" />
-          <path d={`M0 ${SKY} H${width}`} className="ut-sounding__surface" />
-          {g.bands.map((b) => {
-            const mid = (b.y0 + b.y1) / 2;
-            const wx = x1 - wall * ((g.floor - mid) / Math.max(1, g.floor - SKY)) - 2;
-            return (
-              <path
-                key={b.kind}
-                d={`M${Math.min(wx, x1)} ${mid} H${labelX - 24} L${labelX - 8} ${b.ly} H${labelX - 4}`}
-                className="ut-trench__leader"
-                data-on={hover === b.kind || undefined}
-              />
-            );
-          })}
-        </svg>
-      )}
-      {width > 0 &&
-        g.bands.map((b) => (
-          <button
-            key={b.kind}
-            className="ut-trench__label"
-            style={{ left: labelX, top: b.ly, right: 0 }}
-            onMouseEnter={() => setHover(b.kind)}
-            onMouseLeave={() => setHover((h) => (h === b.kind ? null : h))}
-            onFocus={() => setHover(b.kind)}
-            onBlur={() => setHover(null)}
-            onClick={() => onOpen(b.kind)}
-            aria-label={`${b.label}: ${fmtH(b.hours)} hours from ${b.n} ${b.n === 1 ? 'issue' : 'issues'}. Open them`}
-          >
-            <span className="ut-trench__icon">{b.icon}</span>
-            <span className="ut-trench__what">
-              <span className="ut-body">{b.label}</span>
-              <span className="ut-small">{b.note}</span>
-            </span>
-            <span className="ut-fig-m ut-trench__h">
-              {fmtH(b.hours)}
-              <span className="ut-figure__unit"> h</span>
-            </span>
-          </button>
-        ))}
-      {width > 0 && area.lostHours > 0 && (
-        <p className="ut-trench__floor" style={{ left: x0 + wall, width: tw, top: g.floor + 10 }}>
-          <span className="ut-fig-l">
-            {fmtH(area.lostHours)}
-            <span className="ut-figure__unit">h</span>
-          </span>
-          <span className="ut-small">{totalLabel}</span>
+            {ticks.map(t => <path key={t} d={`M0 ${height * t / limit}H800`} stroke="var(--surface-line)" opacity={t ? '.35' : '1'} strokeDasharray={t ? '3 5' : undefined} />)}
+          </svg>
+          {ticks.map(t => <span key={t} className="ut-small ut-cross__tick" style={{top: (t / limit * height / 260 * 100) + '%'}}>{fmtH(t)}</span>)}
+          {sections.map((v, i) => (
+            <span key={v.kind} aria-hidden className="ut-cross__line" data-active={i === index || undefined}
+              style={{left: (12.5 + 25 * i) + '%', height: (v.depth / 260 * 100) + '%'}} />
+          ))}
+        </div>
+        <div className="ut-cross__targets">
+          {sections.map(({ kind, Icon, name, short, hours }, i) => (
+            <button key={kind} type="button" aria-label={`${name}, ${fmtH(hours)} hours`}
+              aria-pressed={i === index} aria-controls={id + 'details'} onClick={() => setIndex(i)}>
+              <span className="ut-cross__name"><Icon size={16} /><span>{name}</span><span>{short}</span></span>
+              <span className="ut-cross__amount">{fmtH(hours)} <span>h</span></span>
+            </button>
+          ))}
+        </div>
+        <p className="ut-small ut-cross__legend">
+          <span>Depth in hours<span> · Layers show issue contributions</span></span>
+          <span>Select a category to inspect issues</span>
         </p>
-      )}
-    </div>
+      </div>
+      <div className="ut-cross__evidence" id={id + 'details'} aria-live="polite">
+        <header>
+          <h2 className="ut-heading">{chosen.name}</h2>
+          <span className="ut-fig-l">{pct}%</span>
+          <p className="ut-small">{n} {n === 1 ? 'issue' : 'issues'} · {fmtH(chosen.hours)} of {fmtH(area.lostHours)} h combined</p>
+        </header>
+        {n > 0 ? (
+          <>
+            <ol key={chosen.kind} className="ut-cross__issues">
+              {top.map(row => <li key={row.key}>
+                <IssueKey k={row.key} {...s.issueLink(row.key)} />
+                <span className="ut-fig-s">{fmtH(row.hours)} h{row.basis === 'estimated' && <span className="ut-small"> est.</span>}</span>
+                <span title={row.summary}>{row.summary}</span>
+              </li>)}
+            </ol>
+            {chosen.kind === 'feature' && <p className="ut-small">Only time above the typical feature elsewhere counts here. The gap is an estimate.</p>}
+            <Button variant="secondary" onClick={() => onOpen(chosen.kind, chosen.name)}>
+              {n > top.length ? 'View all ' + n + ' issues' : 'View issue details'}
+            </Button>
+          </>
+        ) : <p className="ut-body ut-quiet">{chosen.kind === 'feature' ? 'No additional hours counted. See the feature comparison below.' : 'No issues added hours in this category.'}</p>}
+      </div>
+    </section>
   );
 }

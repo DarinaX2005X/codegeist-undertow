@@ -15,7 +15,7 @@ export function loadSample(anchor: string): IssueFact[] {
 }
 
 /**
- * The two past rework cases on the sample timeline (one paid off, one not clear). Their `verdict` is a placeholder:
+ * The two past rework cases on the sample timeline (one recovering its cost, one inconclusive). Their `verdict` is a placeholder:
  * run the engine's `verdict(case, weekly, now)` to get the real one. Case rows carry `reworkDoneAt` for that call.
  */
 export function loadSampleCases(anchor: string): (ReworkCase & { reworkDoneAt: string; actualCostHours: number })[] {

@@ -12,6 +12,7 @@
 //   failed             the last sync failed, the previous map kept
 //   stale              the map is older than six hours and is being updated
 //   no-hours           issues exist but none has worklogs or time in progress
+//   no-leak            hours exist (estimated only) but no bugs, incidents, reopens or feature tax: nothing leaks
 //   forbidden          the map covers projects the viewer cannot open
 //   loading            every call hangs: the loading frame
 //   error              every call fails with INTERNAL
@@ -33,7 +34,7 @@ interface CaseUiHarness {
 const caseUi: CaseUiHarness = Object.values(import.meta.glob<CaseUiHarness>('../cases/devHarness.ts', { eager: true }))[0] ?? {};
 
 export type ForcedState =
-  | 'sample' | 'site' | 'not-configured' | 'first-sync' | 'syncing' | 'rate-limited' | 'failed' | 'stale' | 'no-hours' | 'forbidden' | 'loading' | 'error';
+  | 'sample' | 'site' | 'not-configured' | 'first-sync' | 'syncing' | 'rate-limited' | 'failed' | 'stale' | 'no-hours' | 'no-leak' | 'forbidden' | 'loading' | 'error';
 
 export function forcedState(): ForcedState {
   const s = new URLSearchParams(window.location.search).get('state');
@@ -46,6 +47,15 @@ const settings = sampleSettings();
 const sampleFacts: IssueFact[] = loadSample(anchor);
 const siteFacts: IssueFact[] = sampleFacts.map((f) => ({ ...f, dataset: 'site' }));
 const noHourFacts: IssueFact[] = siteFacts.map((f) => ({ ...f, slices: [] }));
+/* like a big platform project read for the first time: no bugs or incidents, nothing reopened, no worklogs,
+   finished work that is not typed as features; hours only from time in progress */
+const noLeakFacts: IssueFact[] = siteFacts.map((f) => ({
+  ...f,
+  kind: f.kind === 'debt' ? 'debt' : 'other',
+  reopenedAt: [],
+  hoursSource: 'estimate',
+  slices: f.slices.map((sl) => ({ ...sl, source: 'status' as const })),
+}));
 
 const mapCache = new Map<string, MapResult>();
 function mapOf(facts: IssueFact[], tag: string, period: PeriodKey): MapResult {
@@ -86,7 +96,7 @@ function sampleCases(): ReworkCase[] {
 function overview(s: ForcedState): Overview {
   const configured = !['sample', 'not-configured'].includes(s);
   return {
-    settings: { ...settings, projectKeys: configured ? ['PAY', 'CHK', 'SRCH'] : [] },
+    settings: { ...settings, projectKeys: !configured ? [] : s === 'no-leak' ? ['PLAT'] : ['PAY', 'CHK', 'SRCH'] },
     isJiraAdmin: true,
     confluenceConnected: true,
     datasets: {
@@ -101,8 +111,8 @@ function getMap(s: ForcedState, p: UiPayload<'getMap'>): ApiResponse<MapView> {
   if (s === 'sample' || s === 'not-configured') return fail('NOT_CONFIGURED', 'Undertow has not analysed your Jira yet.');
   if (s === 'first-sync') return fail('NOT_SYNCED', 'Undertow is reading your Jira for the first time.', true);
   if (s === 'forbidden') return fail('FORBIDDEN', 'This map covers projects you cannot open: SRCH, OPS.');
-  const facts = s === 'no-hours' ? noHourFacts : siteFacts;
-  const m = mapOf(facts, s === 'no-hours' ? 'nohours' : 'site', p.period);
+  const facts = s === 'no-hours' ? noHourFacts : s === 'no-leak' ? noLeakFacts : siteFacts;
+  const m = mapOf(facts, s === 'no-hours' ? 'nohours' : s === 'no-leak' ? 'noleak' : 'site', p.period);
   return ok({ ...m, stale: s === 'stale', job: siteJob(s) });
 }
 
@@ -121,10 +131,10 @@ function getArea(s: ForcedState, p: UiPayload<'getArea'>): ApiResponse<UiData<'g
 
 function devActivity(p: UiPayload<'getDevActivity'>): DevActivity {
   if (p.dataset === 'sample')
-    return { available: false, reason: 'The sample has no linked pull requests or deployments.', pullRequests: [], deployments: [], teams: [] };
+    return { available: false, reason: 'Team suggestions use real Jira assignees. Open your own project to see them.', pullRequests: [], deployments: [], teams: [] };
   return {
     available: false,
-    reason: 'No linked code activity: connect GitHub or Bitbucket to Jira to see pull requests and deployments here.',
+    reason: 'The local preview does not connect to Teamwork Graph.',
     pullRequests: [],
     deployments: [],
     teams: [],

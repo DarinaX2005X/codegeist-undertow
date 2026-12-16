@@ -9,10 +9,11 @@
 /* the strip bleeds to the edges of the panel, like the section does on the map */
 .ut-issue__figure { margin: 0 calc(-1 * var(--s-4)); display: flex; flex-direction: column; gap: var(--s-2); }
 .ut-issue__figure > figcaption { padding: 0 var(--s-4); }
-.ut-issue__strip { position: relative; height: 96px; background: linear-gradient(to bottom, var(--sea-0), var(--sea-2)); overflow: hidden; }
+.ut-issue__strip { position: relative; height: 104px; background: linear-gradient(to bottom, var(--sea-0), var(--sea-2)); overflow: hidden; }
 .ut-issue__strip--waiting { margin: 0 calc(-1 * var(--s-4)); height: 64px; }
 .ut-issue__strip .ut-check__avg { border-top-style: dashed; border-top-width: 1.5px; opacity: 0.8; }
 .ut-issue__strip .ut-check__week[data-partial] { background: repeating-linear-gradient(135deg, var(--sea-3) 0 3px, var(--sea-1) 3px 6px); }
+.ut-issue__buoy { position: absolute; right: var(--s-3); top: -1px; z-index: 3; }
 .ut-issue__peak { position: absolute; translate: -50% 4px; color: var(--text); white-space: nowrap; pointer-events: none; text-shadow: 0 0 3px var(--sea-1), 0 0 3px var(--sea-1); }
 
 .ut-issue__why { display: flex; flex-direction: column; gap: var(--s-2); }

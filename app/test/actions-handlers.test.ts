@@ -1,5 +1,5 @@
 // The eight actions on the bundled sample, with the ports replaced by memory: answers, wording, ambiguous and unknown
-// areas, limits, hostile input, identity, and the case hand-off to the case consumer (which may not be built yet).
+// areas, limits, hostile input, identity, and the preview link back to Undertow.
 import { describe, expect, it } from 'vitest';
 import { makeHandlers } from '../src/actions/handlers';
 import type { ActionDeps, Bundle } from '../src/actions/types';
@@ -31,12 +31,12 @@ interface Rig {
   deps: ActionDeps;
   notes: DebtNote[];
   cases: ReworkCase[];
-  started: { row: ReworkCase; body: Record<string, unknown> }[];
+  drafts: DebtNote[];
   denied: string[];
 }
 
-function rig(bundle: Bundle = sampleBundle(), wait?: (c: ReworkCase) => Partial<ReworkCase> | undefined): Rig {
-  const r: Rig = { deps: undefined as unknown as ActionDeps, notes: [], cases: [], started: [], denied: [] };
+function rig(bundle: Bundle = sampleBundle()): Rig {
+  const r: Rig = { deps: undefined as unknown as ActionDeps, notes: [], cases: [], drafts: [], denied: [] };
   let n = 0;
   r.deps = {
     now: () => NOW,
@@ -45,17 +45,7 @@ function rig(bundle: Bundle = sampleBundle(), wait?: (c: ReworkCase) => Partial<
     deniedProjects: async () => r.denied,
     listCases: async () => r.cases,
     listNotes: async (_d, areaId) => r.notes.filter((x) => !areaId || x.areaId === areaId),
-    addNote: async (note) => void r.notes.push(note),
-    startCase: async (row, body) => {
-      r.cases.push(row);
-      r.started.push({ row, body });
-      return { jobId: 'job1' };
-    },
-    waitForCase: async (caseId) => {
-      const row = r.cases.find((c) => c.caseId === caseId);
-      const patch = row ? wait?.(row) : undefined;
-      return row ? { case: { ...row, ...patch } } : {};
-    },
+    stageNote: async (note) => void r.drafts.push(note),
     appBase: async () => BASE,
   };
   return r;
@@ -85,7 +75,7 @@ describe('get_area_cost', () => {
     expect(res.data?.leak.hours).toBe(pay.leak.hours);
     expect(res.data?.rank).toBe(1);
     expect(res.data?.topIssues).toHaveLength(5);
-    expect(res.openInUndertow).toBe(`${BASE}/area/payments?period=last-90d`);
+    expect(res.openInUndertow).toBe(`${BASE}/area/payments?dataset=sample&period=last-90d`);
   });
 
   it('puts the comparison with the period before after the figure and the heaviest issues after it', async () => {
@@ -184,7 +174,7 @@ describe('list_hot_spots', () => {
     expect(hours).toEqual([...hours].sort((a, b) => b - a));
     expect(res.summary).toMatch(/^In the Quayside sample product, the areas that lost the most hours in the last 90 days are Payments [\d.,]+ h/);
     expect(res.summary).toMatch(/from worklogs/);
-    expect(res.openInUndertow).toBe(`${BASE}?period=last-90d`);
+    expect(res.openInUndertow).toBe(`${BASE}?dataset=sample&period=last-90d`);
   });
 
   it('respects the limit and its bounds', async () => {
@@ -220,8 +210,8 @@ describe('explain_area', () => {
   it('names the past rework cases of an area with their verdicts', async () => {
     const res = await h().explain_area({ area: 'checkout', ...ME });
     expect(res.data?.linkedCases.map((c) => c.epicKey)).toEqual(['CHK-887']);
-    expect(res.data?.linkedCases[0]?.verdict.state).toBe('paid_off');
-    expect(res.summary).toContain('CHK-887 (paid off, likely)');
+    expect(res.data?.linkedCases[0]?.verdict.state).toBe('not_clear');
+    expect(res.summary).toContain('CHK-887 (not clear yet)');
   });
 
   it('lists a feature-tax-free typical area honestly', async () => {
@@ -268,29 +258,31 @@ describe('find_similar_bugs', () => {
 });
 
 describe('log_debt_note', () => {
-  it('stores the note as the caller from the context, with the area found from the issue', async () => {
+  it('stages a private draft as the caller from the context, with the area found from the issue', async () => {
     const r = rig();
     const pay = sampleBundle().facts.find((f) => f.key.startsWith('PAY-') && f.kind === 'bug')!;
     const res = await h(r).log_debt_note({ hours: 2.5, note: 'Retry queue reorders\nmessages again', issueKey: pay.key, ...ME });
     expect(res.ok).toBe(true);
-    expect(r.notes).toHaveLength(1);
-    expect(r.notes[0]).toMatchObject({ dataset: 'sample', areaId: 'payments', issueKey: pay.key, hours: 2.5, authorId: '712020:aaaa-bbbb', source: 'rovo' });
-    expect(r.notes[0]!.note).toBe('Retry queue reorders messages again');
-    expect(res.summary).toContain('Logged 2.5 h of lost time against Payments and');
-    expect(res.summary).toContain('saved in the sample product');
+    expect(r.drafts).toHaveLength(1);
+    expect(r.drafts[0]).toMatchObject({ dataset: 'sample', areaId: 'payments', issueKey: pay.key, hours: 2.5, authorId: '712020:aaaa-bbbb', source: 'rovo' });
+    expect(r.drafts[0]!.note).toBe('Retry queue reorders messages again');
+    expect(res.summary).toContain('Draft for Payments: 2.5 h');
+    expect(res.summary).toContain('Review and save');
+    expect(res.openInUndertow).toContain('&draft=id1');
+    expect(r.notes).toHaveLength(0);
   });
 
   it('never takes identity or the dataset from the input', async () => {
     const r = rig();
     const res = await h(r).log_debt_note({ hours: 1, note: 'x', area: 'search', authorId: 'attacker', accountId: 'attacker', dataset: 'site', source: 'ui', ...ME } as never);
     expect(res.ok).toBe(true);
-    expect(r.notes[0]).toMatchObject({ authorId: '712020:aaaa-bbbb', dataset: 'sample', source: 'rovo' });
-    const mcp = await h(r).log_debt_note({ hours: 1, note: 'second', context: { accountId: '712020:aaaa-bbbb', moduleKey: 'undertow-mcp' } });
+    expect(r.drafts[0]).toMatchObject({ authorId: '712020:aaaa-bbbb', dataset: 'sample', source: 'rovo' });
+    const mcp = await h(r).log_debt_note({ hours: 1, note: 'second', area: 'search', context: { accountId: '712020:aaaa-bbbb', moduleKey: 'undertow-mcp' } });
     expect(mcp.ok).toBe(true);
-    expect(r.notes[1]?.source).toBe('mcp');
+    expect(r.drafts[1]?.source).toBe('mcp');
     const anon = await h(r).log_debt_note({ hours: 1, note: 'no identity', accountId: 'attacker' } as never);
     expect(anon.error?.code).toBe('FORBIDDEN');
-    expect(r.notes).toHaveLength(2);
+    expect(r.drafts).toHaveLength(2);
     const bad = await h(r).log_debt_note({ hours: 1, note: 'weird id', context: { accountId: '../../etc' } });
     expect(bad.error?.code).toBe('FORBIDDEN');
   });
@@ -298,24 +290,28 @@ describe('log_debt_note', () => {
   it('enforces the limits on hours and note length and keeps a retry from logging twice', async () => {
     const r = rig();
     for (const hours of [0, 0.1, 41, -2, Number.NaN, 'lots', null, undefined]) {
-      expect((await h(r).log_debt_note({ hours: hours as never, note: 'ok', ...ME })).error?.code, String(hours)).toBe('INVALID_INPUT');
+      expect((await h(r).log_debt_note({ area: 'Payments', hours: hours as never, note: 'ok', ...ME })).error?.code, String(hours)).toBe('INVALID_INPUT');
     }
-    expect((await h(r).log_debt_note({ hours: 1, note: 'n'.repeat(ACTION_LIMITS.debtNoteMaxChars + 1), ...ME })).error?.code).toBe('INVALID_INPUT');
-    expect((await h(r).log_debt_note({ hours: 1, note: '   ', ...ME })).error?.code).toBe('INVALID_INPUT');
-    expect((await h(r).log_debt_note({ hours: 1, note: 'n'.repeat(ACTION_LIMITS.debtNoteMaxChars), ...ME })).ok).toBe(true);
-    expect((await h(r).log_debt_note({ hours: '0.25' as never, note: 'quarter hour', ...ME })).ok).toBe(true);
-    expect((await h(r).log_debt_note({ hours: 40, note: 'forty', ...ME })).ok).toBe(true);
-    const before = r.notes.length;
-    const again = await h(r).log_debt_note({ hours: 40, note: 'forty', ...ME });
+    expect((await h(r).log_debt_note({ area: 'Payments', hours: 1, note: 'n'.repeat(ACTION_LIMITS.debtNoteMaxChars + 1), ...ME })).error?.code).toBe('INVALID_INPUT');
+    expect((await h(r).log_debt_note({ area: 'Payments', hours: 1, note: '   ', ...ME })).error?.code).toBe('INVALID_INPUT');
+    expect((await h(r).log_debt_note({ area: 'Payments', hours: 1, note: 'n'.repeat(ACTION_LIMITS.debtNoteMaxChars), ...ME })).ok).toBe(true);
+    expect((await h(r).log_debt_note({ area: 'Payments', hours: '0.25' as never, note: 'quarter hour', ...ME })).ok).toBe(true);
+    expect((await h(r).log_debt_note({ area: 'Payments', hours: 40, note: 'forty', ...ME })).ok).toBe(true);
+    const before = r.drafts.length;
+    const again = await h(r).log_debt_note({ area: 'Payments', hours: 40, note: 'forty', ...ME });
     expect(again.ok).toBe(true);
-    expect(again.summary).toContain('already logged');
-    expect(r.notes).toHaveLength(before);
-    expect(r.notes.length).toBeLessThan(10);
+    expect(r.notes).toHaveLength(0);
+    expect(r.drafts).toHaveLength(before + 1);
+    expect(r.drafts.length).toBeLessThan(10);
   });
 
   it('limits one person to twenty notes an hour', async () => {
     const r = rig();
-    for (let i = 0; i < 20; i++) expect((await h(r).log_debt_note({ hours: 1, note: `note ${i}`, ...ME })).ok).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      const draft = await h(r).log_debt_note({ area: 'Payments', hours: 1, note: `note ${i}`, ...ME });
+      expect(draft.ok).toBe(true);
+      r.notes.push(draft.data!);
+    }
     const over = await h(r).log_debt_note({ hours: 1, note: 'one too many', ...ME });
     expect(over.error?.code).toBe('RATE_LIMITED');
     expect(r.notes).toHaveLength(20);
@@ -325,86 +321,39 @@ describe('log_debt_note', () => {
     expect((await h().log_debt_note({ hours: 1, note: 'x', area: 'nowhere', ...ME })).error?.code).toBe('AREA_NOT_FOUND');
     expect((await h().log_debt_note({ hours: 1, note: 'x', issueKey: 'not a key', ...ME })).error?.code).toBe('INVALID_INPUT');
     const r = rig();
-    const res = await h(r).log_debt_note({ hours: 1, note: 'x', issueKey: 'NEW-9', ...ME });
+    const res = await h(r).log_debt_note({ hours: 1, note: 'x', area: 'Payments', issueKey: 'NEW-9', ...ME });
     expect(res.ok).toBe(true);
     expect(res.summary).toContain('NEW-9 is not among the analysed issues');
-    expect(res.summary).toContain('not attached to an area');
+    expect((await h(r).log_debt_note({ hours: 1, note: 'x', issueKey: 'NEW-9', ...ME })).error?.code).toBe('INVALID_INPUT');
   });
 });
 
 describe('build_case and create_rework_epic', () => {
   const ready = () => sampleBundle({ sampleProjectKey: 'TIDE', confluenceSpaceId: '98765', hourlyRate: undefined });
 
-  it('hands a plan for Payments to the case consumer and reports a case that is still queued, without pretending', async () => {
+  it('previews a full case and links to review without starting any job', async () => {
     const r = rig(ready());
     const res = await h(r).build_case({ area: 'Payments', hourlyRate: 90, ...ME });
     expect(res.ok).toBe(true);
-    expect(r.started).toHaveLength(1);
-    const { row, body } = r.started[0]!;
-    expect(body).toMatchObject({ caseId: row.caseId, dataset: 'sample', accountId: '712020:aaaa-bbbb', epicProjectKey: 'TIDE', spaceId: '98765' });
-    expect(body.epicOnly).toBeUndefined();
-    expect(row).toMatchObject({ state: 'draft', areaId: 'payments', createdBy: '712020:aaaa-bbbb' });
-    expect(row.plan.stories.length).toBeGreaterThan(0);
-    expect(row.plan.money).toMatchObject({ rate: 90 });
-    expect(row.baseline.weeks.length).toBeGreaterThanOrEqual(8);
-    expect(res.data?.state).toBe('draft');
-    expect(res.data?.plan.stories).toEqual(row.plan.stories.map((s) => s.title));
-    expect(res.summary).toContain('is being built (step: queued)');
+    expect(r.cases).toHaveLength(0);
+    expect(res.data?.state).toBe('preview');
+    expect(res.data?.plan.stories.length).toBeGreaterThan(0);
+    expect(res.summary).toContain('Nothing has been created');
     expect(res.summary).toMatch(/pays back in \d+ weeks \(likely \d+ to \d+\)/);
     expect(res.summary).toMatch(/costs about [\d,]+ USD/);
-    expect(res.openInUndertow).toBe(`${BASE}/area/payments?period=last-90d`);
+    expect(res.openInUndertow).toBe(`${BASE}/area/payments/case?dataset=sample&period=last-90d`);
+    expect(res.openInUndertow).not.toContain('90&');
   });
 
-  it('reports the epic and the page when the consumer finished within the wait', async () => {
-    const r = rig(ready(), () => ({ state: 'done', epicKey: 'TIDE-210', pageUrl: 'https://demo.atlassian.net/wiki/spaces/UT/pages/1', storyKeys: ['TIDE-211'] }));
-    const res = await h(r).build_case({ area: 'payments', ...ME });
-    expect(res.ok).toBe(true);
-    expect(res.data).toMatchObject({ state: 'done', epicKey: 'TIDE-210', pageUrl: 'https://demo.atlassian.net/wiki/spaces/UT/pages/1' });
-    expect(res.summary).toContain('is built: epic TIDE-210 and a Confluence page with');
-    expect(res.summary).toContain('weeks after the rework whether the leak fell');
-  });
-
-  it('says so when the page could not be created, and when the case failed', async () => {
-    const noPage = rig(ready(), () => ({ state: 'done', epicKey: 'TIDE-5', pageError: 'Confluence is not connected to Undertow on this site.' }));
-    const res = await h(noPage).build_case({ area: 'payments', ...ME });
-    expect(res.ok).toBe(true);
-    expect(res.summary).toContain('The Confluence page was not created: Confluence is not connected');
-    const failed = rig(ready(), () => ({ state: 'failed', pageError: 'Jira is not letting this account create issues in TIDE.' }));
-    const f = await h(failed).build_case({ area: 'payments', ...ME });
-    expect(f.ok).toBe(false);
-    expect(f.error?.message).toContain('not letting this account create issues');
-  });
-
-  it('reports buildError ahead of pageError for a failed case, in build_case and in check_payoff', async () => {
-    const patch = { state: 'failed', buildError: 'Jira refused the stories: no Story type in TIDE.', pageError: 'older page error' } as Partial<ReworkCase>;
-    const r = rig(ready(), () => patch);
-    const res = await h(r).build_case({ area: 'payments', ...ME });
-    expect(res.ok).toBe(false);
-    expect(res.error?.message).toBe('Jira refused the stories: no Story type in TIDE.');
-    expect(res.summary).toContain('no Story type in TIDE');
-    expect(res.summary).not.toContain('older page error');
-    r.cases = r.cases.map((c) => ({ ...c, ...patch }));
-    const pay = await h(r).check_payoff({ area: 'payments', ...ME });
-    expect(pay.summary).toContain('Building this case stopped: Jira refused the stories');
-  });
-
-  it('create_rework_epic asks the consumer for the epic alone and needs no Confluence space', async () => {
-    const r = rig(sampleBundle({ sampleProjectKey: 'TIDE' }));
+  it('previews Jira-only work even before setup and does not expose the price or work in a URL', async () => {
+    const r = rig();
     const res = await h(r).create_rework_epic({ area: 'payments', ...ME });
     expect(res.ok).toBe(true);
-    expect(r.started[0]!.body).toMatchObject({ epicOnly: true, epicProjectKey: 'TIDE' });
-    expect(r.started[0]!.body.spaceId).toBeUndefined();
-    expect(res.data).not.toHaveProperty('pageUrl');
-    const noSpace = await h(rig(sampleBundle({ sampleProjectKey: 'TIDE' }))).build_case({ area: 'payments', ...ME });
-    expect(noSpace.error?.code).toBe('NOT_CONFIGURED');
-    expect(noSpace.summary).toContain('Confluence space');
+    expect(res.openInUndertow).toBe(`${BASE}/area/payments/case?dataset=sample&period=last-90d&epicOnly=1`);
+    expect(r.cases).toHaveLength(0);
   });
 
   it('refuses honestly when nothing can be built', async () => {
-    const r = rig();
-    expect((await h(r).build_case({ area: 'payments', ...ME })).error?.code).toBe('NOT_CONFIGURED');
-    expect((await h(r).build_case({ area: 'payments', ...ME })).summary).toContain('Put the sample into Jira');
-    expect(r.started).toHaveLength(0);
     const typical = await h(rig(ready())).build_case({ area: 'reporting', ...ME });
     expect(typical.error?.code).toBe('NO_CASE_POSSIBLE');
     expect(typical.summary).toContain('leaks no more than a typical area');
@@ -416,12 +365,12 @@ describe('build_case and create_rework_epic', () => {
     expect((await h(rig(ready())).build_case({ area: 'a', ...ME })).error?.code).toBe('AMBIGUOUS_AREA');
   });
 
-  it('does not build a second case for an area that already has one in progress', async () => {
-    const r = rig(ready());
-    expect((await h(r).build_case({ area: 'payments', ...ME })).ok).toBe(true);
-    const twice = await h(r).create_rework_epic({ area: 'payments', ...ME });
-    expect(twice.error?.code).toBe('JOB_RUNNING');
-    expect(r.started).toHaveLength(1);
+  it('blocks a coworker with browse rights on the same project from viewing another person’s analysis', async () => {
+    const r = rig({ ...siteBundle(), readAs: 'owner' });
+    expect((await h(r).build_case({ area: 'payments', ...ME })).error?.code).toBe('FORBIDDEN');
+    expect((await h(r).get_area_cost({ area: 'payments', ...ME })).error?.code).toBe('FORBIDDEN');
+    expect((await h(r).log_debt_note({ area: 'payments', hours: 1, note: 'hi', ...ME })).error?.code).toBe('FORBIDDEN');
+    expect(r.drafts).toHaveLength(0);
   });
 });
 
@@ -432,7 +381,7 @@ describe('check_payoff', () => {
     expect(res.data!.cases.map((c) => c.epicKey).sort()).toEqual(['CHK-887', 'NTF-235']);
     const chk = res.data!.cases.find((c) => c.epicKey === 'CHK-887')!;
     const ntf = res.data!.cases.find((c) => c.epicKey === 'NTF-235')!;
-    expect(chk.verdict.state).toBe('paid_off');
+    expect(chk.verdict.state).toBe('not_clear');
     expect(ntf.verdict.state).toBe('not_clear');
     expect(res.summary).toContain(chk.verdict.sentence);
     expect(res.summary).toContain('Not clear yet');
@@ -442,8 +391,8 @@ describe('check_payoff', () => {
   it('filters by area and by case id, and says plainly when there is no case', async () => {
     const one = await h().check_payoff({ area: 'checkout', ...ME });
     expect(one.data?.cases).toHaveLength(1);
-    expect(one.summary).toContain('After the rework, leak in Checkout fell by');
-    expect(one.openInUndertow).toBe(`${BASE}/area/checkout`);
+    expect(one.summary).toContain('Leak in Checkout fell by 67%');
+    expect(one.openInUndertow).toBe(`${BASE}/area/checkout?dataset=sample`);
     const byId = await h().check_payoff({ caseId: 'sample-case-2', ...ME });
     expect(byId.data?.cases[0]?.epicKey).toBe('NTF-235');
     const none = await h().check_payoff({ area: 'payments', ...ME });
@@ -455,12 +404,11 @@ describe('check_payoff', () => {
     expect((await h().check_payoff({ area: 'warehouse', ...ME })).error?.code).toBe('AREA_NOT_FOUND');
   });
 
-  it('includes a case built through the actions, waiting for its rework', async () => {
+  it('excludes a preview that has never been confirmed', async () => {
     const r = rig(sampleBundle({ sampleProjectKey: 'TIDE', confluenceSpaceId: '1' }));
     await h(r).build_case({ area: 'payments', ...ME });
     const res = await h(r).check_payoff({ area: 'payments', ...ME });
-    expect(res.data?.cases[0]?.verdict.state).toBe('waiting');
-    expect(res.summary).toContain('Waiting for the rework');
+    expect(res.data?.cases).toEqual([]);
   });
 });
 

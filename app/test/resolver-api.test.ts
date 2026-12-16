@@ -55,7 +55,7 @@ describe('UI API on the bundled sample, with no Jira data', () => {
     expect(area.leak.receipts.reduce((s: number, r: { contribution: number }) => s + r.contribution, 0)).toBeCloseTo(area.leak.hours, 1);
 
     const cases = await data(env, 'listCases', { dataset: 'sample' });
-    expect(cases.map((c: { verdict: { state: string } }) => c.verdict.state).sort()).toEqual(['not_clear', 'paid_off']);
+    expect(cases.map((c: { verdict: { state: string } }) => c.verdict.state).sort()).toEqual(['not_clear', 'not_clear']);
     expect((await data(env, 'getCase', { caseId: cases[0].caseId })).caseId).toBe(cases[0].caseId);
 
     const plan = await data(env, 'previewCase', { dataset: 'sample', period: 'last-90d', areaId: worst.area.id });
@@ -127,6 +127,43 @@ describe('UI API after a sync of the site', () => {
     return { env, job };
   }
 
+  it('keeps synced content, settings, jobs and writes private even if a coworker has browse rights', async () => {
+    const { env, job } = await synced();
+    const plan = await data(env, 'previewCase', { dataset: 'site', period: 'last-90d', areaId: 'payments' });
+    const { caseId } = await data(env, 'buildCase', { plan, epicProjectKey: 'TIDE', withPage: false, spaceId: '9' });
+    expect((await data(env, 'getCase', { caseId })).epicOnly).toBe(true);
+    expect(env.caseEvents[0]).not.toHaveProperty('spaceId');
+    const other = { accountId: 'acc-2' };
+    const { routes } = env;
+    const denied = { ok: false, error: { code: 'FORBIDDEN' } };
+    expect(await routes.getMap({dataset:'site', period:'last-90d'}, other)).toMatchObject(denied);
+    expect(await routes.getIssueContext({issueKey:'TIDE-2'}, other)).toMatchObject(denied);
+    expect(await routes.getCase({ caseId }, other)).toMatchObject(denied);
+    expect(await routes.listCases({ dataset: 'site' }, other)).toMatchObject(denied);
+    expect(await routes.markReworkDone({ caseId }, other)).toMatchObject(denied);
+    expect(await routes.getJob({ jobId: job.jobId }, other)).toMatchObject(denied);
+    expect(await routes.startSync({ dataset: 'site' }, other)).toMatchObject(denied);
+    expect(await routes.saveSettings({ patch: { projectKeys: ['TIDE'] }, expectedVersion: 2 }, other)).toMatchObject(denied);
+    expect(await routes.getOverview(undefined, other)).toMatchObject({ ok: true, data: { settings: { projectKeys: [] }, datasets: { site: { configured: false } } } });
+    expect((await routes.getMap({dataset:'sample', period:'last-90d'}, other)).ok).toBe(true);
+  });
+
+  it('accepts only the signed-in author’s staged note, exactly once, without an editable payload', async () => {
+    const { env } = await synced();
+    const token = 'note-1';
+    await env.kv.set('note-draft:' + token, { noteId: token, authorId: 'acc-1', dataset: 'site', note: 'Waiting on a refund', areaId: 'payments', hours: 1, source: 'rovo', createdAt: env.clock.now }, 1800);
+    const other = { accountId: 'acc-2' };
+    expect(await env.routes.getNoteDraft({ token }, other)).toMatchObject({ ok: false });
+    expect(await env.routes.saveDebtNote({ token }, other)).toMatchObject({ ok: false });
+    expect(await data(env, 'getNoteDraft', { token })).toMatchObject({ note: 'Waiting on a refund' });
+    expect(await env.repo.listDebtNotes('site')).toHaveLength(0);
+    await data(env, 'saveDebtNote', { token, hours: 1000 });
+    await data(env, 'saveDebtNote', { token });
+    expect(await env.repo.listDebtNotes('site')).toMatchObject([{ authorId: 'acc-1', hours: 1 }]);
+    env.clock.now = '2026-03-06T18:30:01.000Z';
+    expect(await call(env, 'saveDebtNote', { token })).toMatchObject({ ok: false });
+  });
+
   it('serves the map, an area with receipts, a custom period, jobs and the overview', async () => {
     const { env, job } = await synced();
     expect((await data(env, 'getJob', { jobId: job.jobId })).state).toBe('done');
@@ -167,6 +204,9 @@ describe('UI API after a sync of the site', () => {
     const { env } = await synced();
     const plan = await data(env, 'previewCase', { dataset: 'site', period: 'last-90d', areaId: 'payments' });
     expect(plan.paybackWeeks).not.toBeNull();
+    const outdated = { ...plan, stories: [] };
+    expect(await call(env, 'buildCase', { plan: outdated, epicProjectKey: 'TIDE' })).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
+    expect(env.caseEvents).toHaveLength(0);
     const a = await data(env, 'buildCase', { plan, epicProjectKey: 'TIDE', spaceId: '9' });
     const b = await data(env, 'buildCase', { plan, epicProjectKey: 'TIDE', spaceId: '9' });
     expect(b.caseId).toBe(a.caseId);
@@ -174,8 +214,10 @@ describe('UI API after a sync of the site', () => {
     expect(env.caseEvents[0]).toMatchObject({ caseId: a.caseId, accountId: 'acc-1', epicProjectKey: 'TIDE', spaceId: '9', dataset: 'site' });
     const row = await data(env, 'getCase', { caseId: a.caseId });
     expect(row).toMatchObject({ state: 'draft', areaId: 'payments', createdBy: 'acc-1', verdict: { state: 'waiting' } });
+    expect(await call(env, 'markReworkDone', { caseId: a.caseId })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    await env.repo.updateCase({ ...row, state: 'done', epicKey: 'TIDE-92' }, row.version);
     const done = await data(env, 'markReworkDone', { caseId: a.caseId, doneAt: '2026-03-01T00:00:00.000Z' });
-    expect(done.version).toBe(2);
+    expect(done.version).toBe(3);
     expect(done.reworkDoneAt).toBe('2026-03-01T00:00:00.000Z');
     expect((await data(env, 'listCases', { dataset: 'site' }))).toHaveLength(1);
   });

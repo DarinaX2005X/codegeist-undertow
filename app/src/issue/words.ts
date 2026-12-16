@@ -64,7 +64,9 @@ export interface SentenceParts {
 /** The engine's sentence, split so the caveat and the savings (shown as figures) have their own places. */
 export function splitSentence(sentence: string): SentenceParts {
   let s = sentence.trim();
-  s = s.replace(/\s*(Saved so far: [^.]*\.|Nothing saved so far\.)\s*$/, '');
+  s = s.replace(/\s*(Saved so far: .*|Nothing saved so far\.)\s*$/, '');
+  // the headline already says the week; the first sentence of a measuring verdict only repeats it
+  s = s.replace(/^Measuring: week \d+ of \d+ after the rework in .*?\.\s*/, '');
   const m = /\s*(Hours worked in .+? so this comparison is less reliable\.)/.exec(s);
   if (!m) return { main: s };
   const main = (s.slice(0, m.index) + s.slice(m.index + m[0].length)).trim();

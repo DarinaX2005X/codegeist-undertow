@@ -196,7 +196,7 @@ export class SimJira implements JiraClient {
       const i = this.byId(decodeURIComponent(m[1] ?? ''));
       if (!i) return out({}, 404);
       if (method === 'POST') {
-        i.worklogs.push({ id: `w${i.worklogs.length + 1}`, started: String(b.started), timeSpentSeconds: Number(b.timeSpentSeconds) });
+        i.worklogs.push({ id: String(this.nextId++), started: String(b.started), timeSpentSeconds: Number(b.timeSpentSeconds) });
         this.worklogPosts.set(i.id, (this.worklogPosts.get(i.id) ?? 0) + 1);
         return out({ id: 'w' }, 201);
       }

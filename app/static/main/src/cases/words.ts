@@ -1,6 +1,7 @@
 // What a case is in words: its build steps in the order the case consumer runs them, its verdict told in engineering
 // hours, and the periods it refers to. One place, so the builder, the case page and the list say the same thing.
 import type { CasePlan, PeriodKey, ReworkCase, Verdict } from '@engine-types';
+import { MIN_DROP, P_THRESHOLD } from '../../../../src/engine/verdict';
 import { periodBounds } from '../../../../src/engine/period';
 import { mondayOnOrAfter } from '../../../../src/engine/util';
 import { fmtH, fmtWhole, periodPhrase } from '../api/adapter';
@@ -49,7 +50,7 @@ export type BuildPhase = 'building' | 'built' | 'half' | 'failed';
 
 /** Where the build of a case stands. A page failure leaves state 'done' with pageError; an epic failure ends in 'failed'. */
 export function buildPhase(c: ReworkCase, jobFailed = false): BuildPhase {
-  if (c.state === 'failed' || (jobFailed && c.state !== 'done')) return c.epicKey && c.storyKeys.length ? 'half' : 'failed';
+  if (c.state === 'failed' || (jobFailed && c.state !== 'done')) return 'failed';
   if (c.state === 'done') return c.pageError ? 'half' : 'built';
   return 'building';
 }
@@ -57,6 +58,7 @@ export function buildPhase(c: ReworkCase, jobFailed = false): BuildPhase {
 /** How many steps the case has passed, from what it recorded (a failed case counts what it created). */
 function reachedOf(c: ReworkCase): number {
   if (c.state !== 'failed') return REACHED[c.state];
+  if (c.resumeFrom) return REACHED[c.resumeFrom];
   if (c.pageUrl) return 4;
   if (c.storyKeys.length) return 3;
   if (c.epicKey) return 1;
@@ -75,7 +77,7 @@ export function caseSteps(c: ReworkCase, where: { project: string; space?: strin
     { id: 'page', label: where.space ? `Writing the Confluence page in ${where.space}` : 'Writing the Confluence page' },
     { id: 'epicLink', label: 'Linking the page from the epic' },
   ];
-  return base.map((b, i) => {
+  return base.slice(0, c.epicOnly ? 3 : base.length).map((b, i) => {
     let state: StepState = i < reached ? 'done' : i === reached ? 'now' : 'wait';
     let note: string | undefined;
     if (b.id === 'page' && pageFailed) {
@@ -96,27 +98,47 @@ export function caseSteps(c: ReworkCase, where: { project: string; space?: strin
 export const VERDICT_WORD: Record<Verdict['state'], string> = {
   waiting: 'Waiting for the rework',
   measuring: 'Measuring',
-  paid_off: 'Paying off',
+  paid_off: 'Cost recovered',
   not_clear: 'Too early to tell',
   no_improvement: 'No improvement yet',
 };
 
-/** The display statement of a case's check: what a manager would say out loud. */
-export function verdictHeadline(c: ReworkCase): string {
+function belowCost(c: ReworkCase) {
+  const v = c.verdict;
+  return v.state === 'not_clear' && !v.activityChanged && (v.changePct ?? 0) <= -MIN_DROP
+    && (v.pValue ?? 1) < P_THRESHOLD && (v.actualCostHours ?? 0) > (v.realisedSavingsHours ?? 0)
+    && (v.realisedSavingsHours ?? 0) > 0;
+}
+
+/** The display statement of a case's check, always in engineering hours: what came back against what it cost. */
+export function verdictHeadline(c: ReworkCase, now: string): string {
   const a = c.areaName;
   const v = c.verdict;
-  switch (v.state) {
-    case 'waiting':
-      return `The ${a} rework has not started counting yet`;
-    case 'measuring':
-      return `Measuring the ${a} rework, week ${v.weeksAfter} of ${v.windowWeeks}`;
-    case 'paid_off':
-      return `The ${a} rework is paying off`;
-    case 'not_clear':
-      return `Too early to tell whether the ${a} rework paid off`;
-    case 'no_improvement':
-      return `The ${a} rework has not paid off yet`;
-  }
+  const b = hoursBalance(c, now);
+  if (v.state === 'waiting' || !b) return `The ${a} rework has not started counting yet`;
+  const back = fmtH(b.back);
+  const cost = fmtH(b.cost);
+  if (v.afterShare === undefined) return v.state === 'measuring' ? `Waiting for a full week of work in ${a}` : `Too little activity in ${a} to judge the fix`;
+  if ((v.realisedSavingsHours ?? 0) < 0) return `${a} spent ${fmtH(Math.abs(v.realisedSavingsHours!))} h more than expected on fixes and slower features`;
+  if (v.state === 'measuring') return `After ${plural(v.weeksAfter, 'week')} in ${a}, an estimated ${back} h back`;
+  if (belowCost(c)) return `${a}’s share of lost time fell ${pct(-v.changePct!)}. Savings cover ${pct(b.share)} of the cost`;
+  if (b.back >= b.cost && v.state === 'paid_off') return `Estimated savings in ${a} cover the ${cost} h ${b.costIsPlanned ? 'estimate' : 'cost'}`;
+  return `${a} shows an estimated ${back} h back against ${cost} h ${b.costIsPlanned ? 'planned' : 'spent'}`;
+}
+
+export function verdictLead(c: ReworkCase, now: string, withShares = true): string {
+  const v = c.verdict;
+  const b = hoursBalance(c, now);
+  if (v.state === 'waiting') return `The ${v.windowWeeks}-week check starts when ${c.epicKey ?? 'the rework'} is marked done.`;
+  if (v.afterShare === undefined) return 'No hours were recorded for a full week in the comparison window yet.';
+  const shares = withShares ? `Fixes and slower features took ${pct(v.beforeShare)} of hours before the rework and ${pct(v.afterShare)} after.` : '';
+  if (v.state === 'measuring') return `${shares} The check covers ${v.windowWeeks} weeks.`;
+  if (v.activityChanged) return `${shares} Workload changed enough to make this comparison uncertain.`;
+  if (b && belowCost(c)) return `${shares} The fix still needs to recover ${fmtH(b.cost - b.back)} h to break even.`;
+  if (v.state === 'not_clear') return `${shares} The evidence is inconclusive.`;
+  if (v.state === 'no_improvement') return `${shares} There was no clear improvement during the check.`;
+  const rest = b?.weeksLeft && b.perWeek ? ` At ${fmtH(b.perWeek)} h back per week, break-even could take another ${weeksWord(b.weeksLeft)}.` : '';
+  return `${shares}${rest}` || 'Estimated savings covered the cost.';
 }
 
 /** Weeks of savings the realised figure covers: full weeks from the Monday after the rework to now (max 52). */

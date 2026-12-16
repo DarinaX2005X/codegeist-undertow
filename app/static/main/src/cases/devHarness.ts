@@ -39,7 +39,7 @@ function currentSettings(ctx: HarnessCtx): Settings {
 }
 
 /* ---------- the sample in Jira ---------- */
-const SEED_TOTAL = { issues: 486, worklogs: 1912, links: 64 };
+const SEED_TOTAL = { issues: 467, worklogs: 1761, links: 35 };
 let seedStarted: number | null = param('seed') === 'running' ? Date.now() - 4000 : param('seed') === 'done' ? Date.now() - 600_000 : null;
 const SEED_MS = 14_000;
 function seedProgress(): { state: 'none' | 'running' | 'done'; frac: number } {
@@ -125,9 +125,9 @@ function advance(b: Built, now: string): ReworkCase {
       b.mode === 'page-403'
         ? `Confluence refused to create the page: you cannot add pages in the space ${b.space ?? 'ENG'}. Choose another space or ask a space admin.`
         : 'Confluence page not created: Confluence is not connected to Undertow on this site. Connect Confluence to Undertow, or choose another space.';
-  } else if (i >= 4) {
+  } else if (i >= 4 && !r.epicOnly) {
     out.pageId = '98311';
-    out.pageUrl = `https://one-atlas-unqf.atlassian.net/wiki/spaces/${b.space ?? 'ENG'}/pages/98311`;
+    out.pageUrl = `https://example.atlassian.net/wiki/spaces/${b.space ?? 'ENG'}/pages/98311`;
   }
   out.verdict = verdict(out, [], now);
   return out;
@@ -169,7 +169,9 @@ function buildCase(ctx: HarnessCtx, p: UiPayload<'buildCase'>): ApiResponse<unkn
   if (p.caseId) {
     const b = built.get(p.caseId);
     if (!b) return fail('INVALID_INPUT', 'That case does not exist, or it was removed.');
-    b.retriedPage = Date.now();
+    if (b.mode === 'epic-fails') b.started = Date.now();
+    else b.retriedPage = Date.now();
+    if (p.withPage) b.row.epicOnly = false;
     b.mode = 'ok';
     if (p.spaceId) b.space = spaceKey(p.spaceId);
     return ok({ caseId: p.caseId, job: job(p.caseId, 'running') });
@@ -191,6 +193,7 @@ function buildCase(ctx: HarnessCtx, p: UiPayload<'buildCase'>): ApiResponse<unkn
     areaName: area.area.name,
     createdAt: ctx.now,
     createdBy: 'dev-user',
+    epicOnly: p.withPage === false,
     state: 'draft',
     plan,
     baseline: { weeks: area.weekly.map((w) => ({ weekStart: w.weekStart, leak: w.leak, all: w.all })) },
@@ -198,7 +201,7 @@ function buildCase(ctx: HarnessCtx, p: UiPayload<'buildCase'>): ApiResponse<unkn
     verdict: { state: 'waiting', weeksAfter: 0, windowWeeks: plan.afterWindowWeeks, beforeShare: area.leakShare, activityChanged: false, sentence: '' },
     version: 1,
   };
-  built.set(caseId, { row, project, epicNum: nextKey, started: Date.now(), mode: param('confluence') === 'off' || !p.spaceId ? 'page-fails' : mode, space: p.spaceId ? spaceKey(p.spaceId) : undefined });
+  built.set(caseId, { row, project, epicNum: nextKey, started: Date.now(), mode: p.withPage !== false && (param('confluence') === 'off' || !p.spaceId) ? 'page-fails' : mode, space: p.spaceId ? spaceKey(p.spaceId) : undefined });
   nextKey += 10;
   return ok({ caseId, job: job(caseId, 'running') });
 }
@@ -249,14 +252,21 @@ function scope(ctx: HarnessCtx, p: UiPayload<'previewScope'>): ApiResponse<Scope
   if (param('scope') === 'off') return fail('INTERNAL', 'Counting issues did not answer.');
   const keys = new Set(p.projectKeys);
   const from = Date.parse(ctx.now) - p.lookbackDays * 86_400_000;
-  const facts = ctx.siteFacts.filter((f) => keys.has(f.projectKey) && (Date.parse(f.doneAt ?? ctx.now) >= from || Date.parse(f.createdAt) >= from));
+  const inScope = ctx.siteFacts.filter((f) => keys.has(f.projectKey));
+  const touched = (f: IssueFact) => Math.max(Date.parse(f.createdAt), Date.parse(f.doneAt ?? f.createdAt), ...f.slices.map((x) => Date.parse(x.started)));
+  const facts = inScope.filter((f) => touched(f) >= from);
+  const last = inScope.length ? Math.max(...inScope.map(touched)) : undefined;
+  const first = inScope.length ? Math.min(...inScope.map((f) => Date.parse(f.createdAt))) : undefined;
   const count = (xs: string[]) => {
     const m = new Map<string, number>();
     for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
     return [...m.entries()].map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count);
   };
   return ok({
-    issues: facts.length,
+    issues: inScope.length,
+    inLookback: facts.length,
+    ...(last !== undefined ? { lastActivity: iso(last) } : {}),
+    ...(first !== undefined ? { firstActivity: iso(first) } : {}),
     capped: facts.length > 5000,
     cap: 5000,
     types: count(facts.map((f) => f.typeName)),

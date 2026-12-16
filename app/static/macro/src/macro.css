@@ -1,0 +1,32 @@
+/* The case macro: a sheet laid on the Confluence page. Composition only; every value is a kit token. */
+.ut-root { background: transparent; }
+.ut-macro { margin: 2px 2px 8px; padding: var(--s-5); display: block; }
+.ut-macro__body { display: flex; flex-direction: column; gap: var(--s-5); min-width: 0; }
+.ut-macro__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.ut-macro__lead { display: flex; flex-direction: column; gap: var(--s-3); }
+.ut-macro__verdict { text-wrap: balance; max-width: 18em; }
+.ut-macro__sentence { margin: 0; max-width: 60ch; color: var(--text-2); }
+.ut-macro__grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s-6); align-items: start; }
+.ut-macro__plot { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.ut-macro__plotbox { height: 180px; overflow: hidden; border-radius: var(--r-1); }
+.ut-macro__plotbox--waiting { height: 64px; }
+.ut-macro__plotbox .ut-check__avg { border-top-style: dashed; opacity: 0.85; }
+.ut-macro__plotbox .ut-check__avg .ut-fig-s { right: 4px; left: auto; }
+.ut-macro__plotbox .ut-check__avg--after { border-top-style: solid; opacity: 1; }
+.ut-macro__plotbox .ut-check__avg--after .ut-fig-s { right: 4px; }
+.ut-macro__future { position: absolute; top: 0; bottom: 0; display: grid; place-items: end center; padding-bottom: var(--s-2); border-left: 1.5px dotted var(--text-3); background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 6 - 1px), color-mix(in srgb, var(--text) 10%, transparent) calc(100% / 6 - 1px) calc(100% / 6)); }
+.ut-macro__future .ut-small { margin: 0; white-space: nowrap; }
+.ut-macro__ledger { display: flex; flex-direction: column; gap: var(--s-4); }
+.ut-macro__ledger > .ut-small { margin: 0; }
+.ut-macro__ledger .ut-figure__caption { max-width: 30ch; }
+.ut-macro__gauge { position: relative; height: 12px; background: var(--sea-1); margin-top: var(--s-5); }
+.ut-macro__gaugefill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sea-4); transform-origin: left; animation: ut-sinkin var(--d-sink) var(--ease-settle) backwards; }
+.ut-macro__gaugecost { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--text); }
+.ut-macro__gaugecost .ut-fig-s { position: absolute; bottom: 100%; right: 0; margin-bottom: 2px; white-space: nowrap; color: var(--text); }
+.ut-macro__foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; }
+.ut-macro__foot .ut-small { margin: 0; max-width: 64ch; }
+@media (max-width: 640px) {
+  .ut-macro { padding: var(--s-4); }
+  .ut-macro__grid { grid-template-columns: 1fr; gap: var(--s-5); }
+  .ut-macro__plotbox { height: 160px; }
+}

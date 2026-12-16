@@ -1,13 +1,21 @@
 // Items: the units the engine counts. A sub-task rolls its slices into its parent and takes the parent's kind and
 // areas; epics are not items (they can be areas). Facts are sorted first, so input order never changes the output.
 import type { IssueFact, Kind } from './types';
+import { isCappedSlice } from './estimate';
 import { cmp, cmpKey, toMs } from './util';
+
+/** Does any capped estimate slice of the item fall inside [a, b)? */
+export function cappedIn(item: Item, a: number, b: number): boolean {
+  return item.slices.some((s) => s.capped && s.end > a && s.start < b);
+}
 
 export interface Slice {
   start: number;
   end: number;
   hours: number;
   logged: boolean;
+  /** From an in-progress stretch the estimate rule capped at 10 working days. */
+  capped: boolean;
 }
 
 export interface Item {
@@ -80,7 +88,7 @@ export function buildItems(facts: readonly IssueFact[]): ItemSet {
       for (const s of [...m.slices].sort((a, b) => cmp(a.started, b.started) || cmp(a.id, b.id))) {
         if (!(s.seconds > 0)) continue;
         const start = toMs(s.started);
-        slices.push({ start, end: start + s.seconds * 1000, hours: s.seconds / 3600, logged: s.source === 'worklog' });
+        slices.push({ start, end: start + s.seconds * 1000, hours: s.seconds / 3600, logged: s.source === 'worklog', capped: isCappedSlice(s) });
       }
     }
     slices.sort((a, b) => a.start - b.start || a.end - b.end || Number(a.logged) - Number(b.logged));

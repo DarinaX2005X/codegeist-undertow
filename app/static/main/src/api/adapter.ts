@@ -34,9 +34,9 @@ export const featureTaxHours = (a: AreaResult) => a.featureTax.excess.hours;
 /** What the section writes under an area's name. Only a clear multiplier is stated as a fact. */
 export function taxLabel(t: FeatureTax): string {
   if (t.status === 'clear' && t.multiplier !== undefined) return `features ${fmtX(t.multiplier)}`;
-  if (t.status === 'unclear' && t.multiplier !== undefined) return `features ${fmtX(t.multiplier)}, unclear`;
+  if (t.status === 'unclear' && t.multiplier !== undefined) return `no clear trend`;
   if (t.n === 0) return 'no finished features';
-  return `${t.n} feature${t.n === 1 ? '' : 's'}, too few`;
+  return `${t.n} feature${t.n === 1 ? '' : 's'}`;
 }
 
 /** The feature tax in one plain sentence, with its range and the number of features it stands on. */

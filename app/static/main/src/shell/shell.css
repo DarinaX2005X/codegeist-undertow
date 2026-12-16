@@ -35,3 +35,38 @@ body { background: var(--field); }
   .ut-shell__tools .ut-seg { grid-column: 1 / -1; width: 100%; }
   .ut-shell__tools .ut-picker, .ut-shell__tools .ut-chip { width: 100%; }
 }
+
+.ut-shell__tools { flex: 1; }
+.ut-shell__links { display: flex; align-items: center; gap: var(--s-5); margin: 0 auto 0 var(--s-5); }
+.ut-shell__links a { color: var(--text-2); font: var(--t-body); font-weight: 600; text-decoration: none; padding: var(--s-2) 0; border-bottom: 2px solid transparent; }
+.ut-shell__links a:hover, .ut-shell__links a[aria-current] { color: var(--text); border-color: var(--text); }
+@container (max-width: 1000px) {
+  .ut-shell__tools { display: contents; }
+  .ut-shell__home { width: fit-content; }
+  .ut-shell__links { margin-left: 0; gap: var(--s-4); }
+  .ut-shell__bar { display: grid; grid-template-columns: 1fr auto auto; }
+  .ut-shell__links { grid-column: 2 / -1; justify-self: end; margin-right: 0; }
+  .ut-shell__tools .ut-seg { width: 100%; }
+}
+@container (max-width: 600px) {
+  .ut-shell__bar { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--s-2); }
+  .ut-shell__links { gap: var(--s-3); }
+  .ut-shell__links a { font: var(--t-label); }
+  .ut-shell__tools .ut-picker { grid-column: 1 / 3; }
+}
+@container (max-width: 335px) {
+  .ut-shell__links { grid-column: 1 / -1; justify-self: start; }
+}
+
+.ut-shell__bar { background:var(--inset); margin-bottom:var(--s-6); padding-block:15px; border-bottom:1px solid var(--rule); }
+.ut-shell__home .ut-logo { font-size:23px!important; font-weight:680; letter-spacing:-.02em; }
+.ut-shell__home .ut-logo svg { color:var(--flare); width:28px; height:28px; }
+.ut-shell__links a[aria-current] {color:var(--sea-6); border-color:var(--sea-6);}
+.ut-shell__tools .ut-seg { border:1px solid var(--rule); }
+.ut-shell__tools .ut-menu { left:auto; right:0; }
+@container(max-width:600px){
+  .ut-shell__bar {margin-bottom:var(--s-5);}
+  .ut-shell__home .ut-logo {font-size:18px!important;}
+  .ut-shell__home .ut-logo svg {width:20px;height:20px;}
+  .ut-shell__tools .ut-menu {right:auto;left:0;min-width:min(300px,90vw);}
+}

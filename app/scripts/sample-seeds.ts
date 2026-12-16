@@ -1,6 +1,6 @@
 // Tries many seeds and tells how often the story holds. Run: npx tsx scripts/sample-seeds.ts [count] [prefix]
 // A seed "fits" when: Payments leaks most with a clear feature tax from 10+ features, Search is unclear, Reporting has no case,
-// the Checkout case reads paid_off and the Notifications case not_clear, about 30% of issues have no worklogs, and the file stays small.
+// the Checkout case has fewer losses and the Notifications case not_clear, about 30% of issues have no worklogs, and the file stays small.
 import { computeMap, planCase, verdictFor } from '../src/engine';
 import { buildCases, buildFacts } from '../src/sample/build';
 import { sampleSettings } from '../src/sample';
@@ -41,7 +41,7 @@ for (let i = 0; i < count; i += 1) {
     search.featureTax.status === 'unclear' &&
     (search.featureTax.multiplier ?? 0) >= 1.5 &&
     reporting.paybackWeeks === null &&
-    states.checkout?.startsWith('paid_off') &&
+    states.checkout?.includes(' -') &&
     states.notifications?.startsWith('not_clear') &&
     !states.notifications?.includes('ACT') &&
     !states.checkout?.includes('ACT') &&

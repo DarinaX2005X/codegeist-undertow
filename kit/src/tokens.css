@@ -1,8 +1,7 @@
 /*
   Undertow tokens. The world is a hydrographic survey: a sounding of the product.
   Raw values live in this file only; components use the semantic names.
-  Theme: light by default; dark when <html data-color-mode="dark"> (set by Forge
-  view.theme.enable() from the Atlassian theme) or data-theme="dark" (kit page).
+  Dark instrument face in both host themes.
 */
 
 @font-face {
@@ -43,100 +42,55 @@
 }
 
 :root {
-  /* ---------- raw: chart paper and sea ---------- */
-  --raw-paper-50: #fbfaf6;
-  --raw-paper-100: #f4f2ec;
-  --raw-paper-200: #eae7df;
-  --raw-paper-300: #d3cec3;
-  --raw-paper-400: #b5afa2;
-  --raw-ink-900: #10252a;
-  --raw-ink-700: #44575b;
-  --raw-ink-600: #5c6c70;
-  --raw-sea-0: #e3efeb;
-  --raw-sea-1: #cfe5e0;
-  --raw-sea-2: #a6d0ca;
-  --raw-sea-3: #6eaeab;
-  --raw-sea-4: #3c8589;
-  --raw-sea-5: #1c5f66;
-  --raw-sea-6: #0d3f47;
-  --raw-land: #e6d9b8;
-  --raw-land-edge: #cdbd94;
-  --raw-flare: #ee6a3a;
-  --raw-flare-deep: #c94a1f;
-  --raw-red: #b3263a;
-  --raw-green: #2c7a4e;
-
-  --raw-night-paper-50: #142328;
-  --raw-night-paper-100: #0d191c;
-  --raw-night-paper-200: #091215;
-  --raw-night-rule: #26363a;
-  --raw-night-rule-strong: #3a4c50;
-  --raw-night-ink-100: #e8eeeb;
-  --raw-night-ink-300: #aebbb9;
-  --raw-night-ink-400: #869593;
-  --raw-night-sea-0: #11262a;
-  --raw-night-sea-1: #143136;
-  --raw-night-sea-2: #1a4448;
-  --raw-night-sea-3: #215c5f;
-  --raw-night-sea-4: #2b7b7b;
-  --raw-night-sea-5: #3a9c98;
-  --raw-night-sea-6: #58bdb5;
-  --raw-night-land: #2e2b22;
-  --raw-night-land-edge: #4a4433;
-  --raw-night-flare: #ff7444;
-  --raw-night-red: #ff6b7d;
-  --raw-night-green: #5cc08a;
-
-  /* ---------- semantic: light ---------- */
-  --field: var(--raw-paper-100);          /* the chart sheet: page canvas */
-  --sheet: var(--raw-paper-50);           /* a sheet laid on the chart: panels, dialogs, menus */
-  --inset: var(--raw-paper-200);          /* grouped plates, pressed, track of a switch */
-  --rule: var(--raw-paper-300);           /* hairlines that structure, never on every row */
-  --rule-strong: var(--raw-paper-400);    /* edges of controls */
-  --text: var(--raw-ink-900);
-  --text-2: var(--raw-ink-700);
-  --text-3: var(--raw-ink-600);           /* hints and quiet notes; never on --inset */
-  --surface-line: var(--raw-ink-900);     /* the waterline */
-
-  --sea-0: var(--raw-sea-0);
-  --sea-1: var(--raw-sea-1);
-  --sea-2: var(--raw-sea-2);
-  --sea-3: var(--raw-sea-3);
-  --sea-4: var(--raw-sea-4);
-  --sea-5: var(--raw-sea-5);
-  --sea-6: var(--raw-sea-6);
-  --land: var(--raw-land);                /* the seabed: what is not lost */
-  --land-edge: var(--raw-land-edge);
-
-  --flare: var(--raw-flare);              /* the one accent: the leak you are acting on */
-  --flare-press: var(--raw-flare-deep);
-  --on-flare: var(--raw-ink-900);
-  --worse: var(--raw-red);                /* more hours lost; errors */
-  --better: var(--raw-green);             /* fewer hours lost; paid off */
-  --focus: var(--raw-ink-900);
-
-  --shadow-sheet: 0 1px 0 rgb(16 37 42 / 0.06), 0 1px 2px rgb(16 37 42 / 0.08), 0 8px 24px -12px rgb(16 37 42 / 0.18);
-  --shadow-float: 0 1px 2px rgb(16 37 42 / 0.10), 0 18px 40px -16px rgb(16 37 42 / 0.32);
-  --shadow-contact: 0 1px 1px rgb(16 37 42 / 0.12);
+  /* Instrument panel. Shared by Jira, Confluence and the local preview. */
+  --field: #081925;
+  --sheet: #102839;
+  --inset: #07141f;
+  --rule: #284657;
+  --rule-strong: #466777;
+  --text: #f2f8fa;
+  --text-2: #b9d2dd;
+  --text-3: #94b3c2;
+  --surface-line: #a7d5e0;
+  --sea-0: #092537;
+  --sea-1: #123a4c;
+  --sea-2: #145065;
+  --sea-3: #176e80;
+  --sea-4: #279ea7;
+  --sea-5: #57d5d2;
+  --sea-6: #74ebe1;
+  --land: #315162;
+  --land-edge: #59788a;
+  --flare: #ff804b;
+  --flare-press: #ec6933;
+  --on-flare: #081925;
+  --worse: #ff9885;
+  --better: #78e5be;
+  --focus: #f2f8fa;
+  --raw-ink-900: #020812;
+  --raw-paper-50: #f2f8fa;
+  --shadow-sheet: 0 0 0 1px var(--rule);
+  --shadow-float: 0 0 0 1px var(--rule-strong), 0 30px 80px #010a11a6;
+  --shadow-contact: none;
 
   /* ---------- type ---------- */
   --font: 'Archivo Undertow', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --wdth-body: 100%;
-  --wdth-display: 112%;   /* the name and the statement: a little wide, like chart titles */
+  --wdth-display: 103%;   /* the name and the statement: a little wide, like chart titles */
 
   /* role: size / line-height / weight */
-  --t-display: 600 44px/1.08 var(--font);
+  --t-display: 620 40px/1.1 var(--font);
   --t-title: 600 26px/1.2 var(--font);
   --t-heading: 600 18px/1.3 var(--font);
   --t-lead: 400 17px/1.5 var(--font);    /* the plain sentence under a display statement */
   --t-body: 400 15px/1.5 var(--font);
   --t-label: 600 13px/1.35 var(--font);
   --t-small: 400 13px/1.4 var(--font);
-  /* soundings: every number of data is a sounding, italic like on a chart */
-  --t-figure-xl: italic 600 64px/1 var(--font);
-  --t-figure-l: italic 600 32px/1.05 var(--font);
-  --t-figure-m: italic 600 18px/1.2 var(--font);
-  --t-figure-s: italic 500 13px/1.3 var(--font);
+  /* Tabular measurements use upright, slightly heavier numerals. */
+  --t-figure-xl: 650 64px/1 var(--font);
+  --t-figure-l: 650 32px/1.05 var(--font);
+  --t-figure-m: 650 18px/1.2 var(--font);
+  --t-figure-s: 550 13px/1.3 var(--font);
 
   /* ---------- geometry ---------- */
   --s-1: 4px;
@@ -149,12 +103,12 @@
   --s-8: 64px;
   --s-9: 96px;
 
-  --r-1: 3px;   /* controls, chips, rows */
-  --r-2: 6px;   /* sheets and dialogs; nested = r-2 minus padding, clamps to r-1 */
+  --r-1: 6px;   /* controls, chips, rows */
+  --r-2: 10px;   /* sheets and dialogs; nested = r-2 minus padding, clamps to r-1 */
 
-  --h-control: 36px;
+  --h-control: 40px;
   --h-row: 44px;
-  --content-max: 1180px;
+  --content-max: 1344px;
   --reading-max: 68ch;
 
   /* ---------- motion: things sink, settle and surface ---------- */
@@ -166,43 +120,6 @@
   --d-pop: 220ms;
   --d-sheet: 320ms;
   --d-sink: 720ms;
-
-  color-scheme: light;
-}
-
-:root[data-color-mode='dark'],
-:root[data-theme='dark'],
-[data-theme='dark'] {
-  --field: var(--raw-night-paper-100);
-  --sheet: var(--raw-night-paper-50);
-  --inset: var(--raw-night-paper-200);
-  --rule: var(--raw-night-rule);
-  --rule-strong: var(--raw-night-rule-strong);
-  --text: var(--raw-night-ink-100);
-  --text-2: var(--raw-night-ink-300);
-  --text-3: var(--raw-night-ink-400);
-  --surface-line: var(--raw-night-ink-300);
-
-  --sea-0: var(--raw-night-sea-0);
-  --sea-1: var(--raw-night-sea-1);
-  --sea-2: var(--raw-night-sea-2);
-  --sea-3: var(--raw-night-sea-3);
-  --sea-4: var(--raw-night-sea-4);
-  --sea-5: var(--raw-night-sea-5);
-  --sea-6: var(--raw-night-sea-6);
-  --land: var(--raw-night-land);
-  --land-edge: var(--raw-night-land-edge);
-
-  --flare: var(--raw-night-flare);
-  --flare-press: #e85f30;
-  --on-flare: var(--raw-night-paper-100);
-  --worse: var(--raw-night-red);
-  --better: var(--raw-night-green);
-  --focus: var(--raw-night-ink-100);
-
-  --shadow-sheet: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px -14px rgb(0 0 0 / 0.7);
-  --shadow-float: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 20px 44px -16px rgb(0 0 0 / 0.8);
-  --shadow-contact: 0 1px 1px rgb(0 0 0 / 0.5);
 
   color-scheme: dark;
 }
@@ -228,7 +145,7 @@
 }
 
 /* text roles as classes, for builders who need them outside components */
-.ut-display { font: var(--t-display); font-stretch: var(--wdth-display); letter-spacing: -0.012em; margin: 0; }
+.ut-display { font: var(--t-display); font-stretch: var(--wdth-display); letter-spacing: -0.025em; margin: 0; }
 .ut-title { font: var(--t-title); font-stretch: var(--wdth-display); letter-spacing: -0.006em; margin: 0; }
 .ut-heading { font: var(--t-heading); margin: 0; }
 .ut-body { font: var(--t-body); margin: 0; }
@@ -251,7 +168,7 @@
   :root {
     --t-display: 600 30px/1.14 var(--font);
     --t-title: 600 22px/1.22 var(--font);
-    --t-figure-xl: italic 600 52px/1 var(--font);
+    --t-figure-xl: 650 52px/1 var(--font);
   }
 }
 

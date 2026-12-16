@@ -1,6 +1,4 @@
-// Development-only operations behind the selfcheck key: start a real sync of a chosen scope, read its job, and
-// summarise a stored map (area names, hours, hours source, counts; never issue content). Used by the tech lead's
-// probes and by `node scripts/judge.mjs --sync`.
+// Historical local probes only. Not exposed through the installed app or its self-check endpoint.
 import type { DatasetId, PeriodKey } from './engine/types';
 import { forgeSyncDeps, startSync } from './jobs/sync';
 import { getJob, loadDatasetState } from './storage/jobstate';

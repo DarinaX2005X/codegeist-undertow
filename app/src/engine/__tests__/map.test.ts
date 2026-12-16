@@ -314,6 +314,95 @@ describe('hours: estimate rule, logged share, rounding', () => {
   });
 });
 
+describe('estimate cap: one stretch in progress counts at most 10 working days', () => {
+  const hours = (out: Record<string, { seconds: number }[]>, id: string): number => (out[id] ?? []).reduce((t, s) => t + s.seconds, 0) / 3600;
+
+  it('an open stretch with no last update stops after 10 working days', () => {
+    // Mon 5 Oct to today, still open: 5–9 Oct and 12–16 Oct = 10 working days × 8 h = 80 h, then nothing
+    const out = estimateSlices([{ issueId: 'X', from: '2026-10-05T09:00:00Z', to: NOW, open: true }]);
+    expect(hours(out, 'X')).toBe(80);
+    expect(out.X?.at(-1)?.started).toBe('2026-10-16T09:00:00.000Z');
+    expect(out.X?.every((s) => s.id.endsWith(':capped'))).toBe(true);
+  });
+
+  it('an open stretch stops at the issue\'s last update', () => {
+    // last update Wed 7 Oct 13:00: Mon 8 + Tue 8 + Wed 9–13 = 20 h, not capped
+    const out = estimateSlices([{ issueId: 'X', from: '2026-10-05T09:00:00Z', to: NOW, open: true, updatedAt: '2026-10-07T13:00:00Z' }]);
+    expect(hours(out, 'X')).toBe(20);
+    expect(out.X?.some((s) => s.id.includes(':capped'))).toBe(false);
+  });
+
+  it('a closed stretch of 12 working days is capped; exactly 10 is not', () => {
+    // 5 Oct 09:00 to Tue 20 Oct 17:00 = 12 working days -> 80 h; to Fri 16 Oct 17:00 = 10 working days -> 80 h, uncapped
+    const twelve = estimateSlices([{ issueId: 'X', from: '2026-10-05T09:00:00Z', to: '2026-10-20T17:00:00Z' }]);
+    const ten = estimateSlices([{ issueId: 'X', from: '2026-10-05T09:00:00Z', to: '2026-10-16T17:00:00Z' }]);
+    expect(hours(twelve, 'X')).toBe(80);
+    expect(twelve.X?.[0]?.id).toBe('X:est:2026-10-05:capped');
+    expect(hours(ten, 'X')).toBe(80);
+    expect(ten.X?.[0]?.id).toBe('X:est:2026-10-05');
+  });
+
+  it('the cap comes before the per-assignee split', () => {
+    // A has X for 15 working days (capped at Fri 16 Oct 17:00) and Y for the first week:
+    // 5–9 Oct shared, 4 h each a day; 12–16 Oct X alone, 8 h a day. X = 20 + 40 = 60, Y = 20
+    const out = estimateSlices([
+      { issueId: 'X', assigneeId: 'A', from: '2026-10-05T09:00:00Z', to: '2026-10-23T17:00:00Z' },
+      { issueId: 'Y', assigneeId: 'A', from: '2026-10-05T09:00:00Z', to: '2026-10-09T17:00:00Z' },
+    ]);
+    expect(hours(out, 'X')).toBe(60);
+    expect(hours(out, 'Y')).toBe(20);
+    expect(out.Y?.some((s) => s.id.includes(':capped'))).toBe(false);
+  });
+
+  it('an issue stuck in progress for years adds nothing to the last 90 days, and a capped receipt says so', () => {
+    const stuck = estimateSlices([{ issueId: 'id-PLAT-1', from: '2024-01-08T09:00:00Z', to: NOW, open: true }]);
+    const recent = estimateSlices([{ issueId: 'id-PAY-1', from: '2026-10-05T09:00:00Z', to: '2026-10-30T17:00:00Z' }]);
+    const facts = [
+      fact('PLAT-1', 'other', { components: ['Platform'], hoursSource: 'estimate', slices: stuck['id-PLAT-1'] ?? [] }),
+      fact('PAY-1', 'bug', { components: ['Payments'], hoursSource: 'estimate', slices: recent['id-PAY-1'] ?? [] }),
+    ];
+    // PLAT-1: 80 h in January 2024 and none since (it was 8 h every working day before the cap)
+    expect(computeMap(facts, settings(), 'last-90d', NOW).areas.find((a) => a.area.id === 'platform')).toBeUndefined();
+    // PAY-1: 5–30 Oct is 20 working days, capped at 10 = 80 h
+    const r = area(computeMap(facts, settings(), OCT, NOW), 'payments').unplanned.bugs.receipts[0];
+    expect(r?.contribution).toBe(80);
+    expect(r?.reason).toBe('Bug: 80 h in the period; estimated from time in progress; capped at 10 working days in progress');
+  });
+});
+
+describe('where the hours come from, for the whole map', () => {
+  const other = (key: string, slices: ReturnType<typeof wl>[]) => fact(key, 'other', { components: ['Payments'], slices });
+
+  it('an all-estimate map that leaks nothing says estimate, not logged', () => {
+    const m = computeMap([other('PAY-1', [st('2026-10-05T09:00:00Z', 8)])], settings(), OCT, NOW);
+    expect(m.totals).toMatchObject({ leak: 0, allHours: 8, hoursSource: 'estimate' });
+    expect(area(m, 'payments').leak).toMatchObject({ hours: 0, hoursSource: 'estimate', loggedShare: 0 });
+  });
+
+  it('an all-logged map says logged', () => {
+    const m = computeMap([other('PAY-1', [wl('2026-10-05T09:00:00Z', 8)])], settings(), OCT, NOW);
+    expect(m.totals.hoursSource).toBe('logged');
+    expect(area(m, 'payments').leak).toMatchObject({ hoursSource: 'logged', loggedShare: 1 });
+  });
+
+  it('a mixed map says mixed, with the logged share of its hours', () => {
+    // 6 h logged + 2 h estimated, nothing leaked: 75% logged
+    const m = computeMap([other('PAY-1', [wl('2026-10-05T09:00:00Z', 6)]), other('PAY-2', [st('2026-10-05T09:00:00Z', 2)])], settings(), OCT, NOW);
+    expect(m.totals.hoursSource).toBe('mixed');
+    expect(area(m, 'payments').leak).toMatchObject({ hoursSource: 'mixed', loggedShare: 0.75 });
+  });
+
+  it('when the map leaks, the headline number decides: an estimated bug on a logged product is an estimate', () => {
+    const m = computeMap(
+      [other('PAY-1', [wl('2026-10-05T09:00:00Z', 40)]), fact('PAY-2', 'bug', { components: ['Payments'], slices: [st('2026-10-05T09:00:00Z', 2)] })],
+      settings(),
+      OCT,
+      NOW,
+    );
+    expect(m.totals).toMatchObject({ leak: 2, hoursSource: 'estimate' });
+  });
+});
+
 describe('areas and periods', () => {
   it('auto picks components when half the issues have one, else epics', () => {
     const comp = [fact('A-1', 'bug', { components: ['X'] }), fact('A-2', 'bug', { components: ['Y'] }), fact('A-3', 'bug', { epicKey: 'E-1' }), fact('A-4', 'bug')];

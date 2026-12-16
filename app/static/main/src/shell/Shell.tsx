@@ -32,12 +32,14 @@ export function App() {
 
   useEffect(() => {
     let off: (() => void) | undefined;
+    let active = true;
     createHistory().then((h) => {
+      if (!active) return;
       setHist(h);
       setLoc(h.location);
       off = h.listen(setLoc);
     });
-    return () => off?.();
+    return () => { active = false; off?.(); };
   }, []);
 
   if (!hist || !loc || ov.status === 'loading') return <Opening />;
@@ -158,6 +160,13 @@ function Tools() {
   const s = useShell();
   return (
     <div className="ut-shell__tools">
+      <nav aria-label="Undertow" className="ut-shell__links">
+        {([['Map', PATHS.map], ['Cases', PATHS.cases], ['Quick tour', PATHS.start]] as const).map(([title, path]) =>
+          <a key={path} href={s.link(path)} onClick={(e) => {e.preventDefault(); s.navigate(path);}}
+            aria-current={s.pathname === path || (path === PATHS.cases && s.pathname.startsWith('/cases/')) ? 'page' : undefined}>
+            {title}
+          </a>)}
+      </nav>
       <Segmented
         label="Whose issues"
         value={s.dataset}

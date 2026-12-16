@@ -210,7 +210,7 @@ export function casePage(input: PageInput): { title: string; adf: AdfDoc } {
   blocks.push(p(checkSentence(row)));
   blocks.push(
     p(
-      `The verdict is told in engineering hours: how many hours came back against the hours the rework cost. It says the rework paid off only when the share fell by at least 20% and the fall is unlikely to be chance; otherwise it says it is too early to tell or that the share did not fall. Undertow compares what happened after the rework with what happened before. It reports what correlates with the rework and does not claim the rework was the cause.`,
+      `The verdict is told in engineering hours: how many hours came back against the hours the rework cost. It says the rework paid off only when the share fell by at least 20%, activity remained comparable, the drop is statistically supported and estimated hours saved cover the rework cost. Undertow compares what happened after the rework with what happened before. It reports what correlates with the rework and does not claim the rework was the cause.`,
     ),
   );
 

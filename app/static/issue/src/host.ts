@@ -12,7 +12,7 @@ export interface Host {
 }
 
 export async function readHost(): Promise<Host> {
-  if (!inJira) return { issueKey: (await import('./dev')).issueKey(), appBase: '/jira/apps/dev/dev' };
+  if (import.meta.env.DEV && !inJira) return { issueKey: (await import('./dev')).issueKey(), appBase: '/jira/apps/dev/dev' };
   const ctx = await view.getContext();
   const ext = ctx.extension as { issue?: { key?: string } };
   const m = /extension\/([^/]+)\/([^/]+)\//.exec(ctx.localId ?? '');

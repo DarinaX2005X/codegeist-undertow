@@ -1,3 +1,4 @@
+import { reviewers } from '../twg/reviewers';
 // Seams for parts built by other agents. Each has an honest default, so every UI call answers from the first deploy;
 // a part replaces its default by assigning to the port when its module loads (the whole backend is one bundle).
 import type { DevActivity, SeedState } from '../api/contract';
@@ -25,14 +26,4 @@ export const seedPort: SeedPort = {
   },
 };
 
-export const devPort: DevPort = {
-  async activity() {
-    return {
-      available: false,
-      reason: 'Linked pull requests and deployments are not connected yet. Connect GitHub or Bitbucket to Jira to see them here.',
-      pullRequests: [],
-      deployments: [],
-      teams: [],
-    };
-  },
-};
+export const devPort: DevPort = { activity: reviewers };

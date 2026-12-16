@@ -1,6 +1,6 @@
 // Did the rework pay off? (PLAN engine 9, rules from the P8 simulation.) Weekly leak share before (the frozen baseline)
 // against full weeks after the rework was done; one-sided permutation test with 2,000 seeded shuffles.
-// paid_off needs p < 0.1 AND a fall of at least 20% AND steady activity. Wording: "likely", "correlates", never "caused".
+// paid_off needs p < 0.1 AND a fall of at least 20% AND steady activity AND savings covering rework cost. Wording: "likely", "correlates", never "caused".
 import type { IssueFact, ReworkCase, Settings, Verdict, WeeklyPoint } from './types';
 import { computeMap } from './map';
 import { DAY, WEEK, fmtHours, fmtP, fmtPct, hash32, mean, mondayOnOrAfter, mulberry32, round, toDateOnly, toMs } from './util';
@@ -80,7 +80,9 @@ export function verdict(caseRow: CaseRow, weekly: readonly WeeklyPoint[], now: s
   const nowMs = toMs(now);
   const area = caseRow.areaName;
   const W = Math.min(12, Math.max(4, Math.round(caseRow.plan.afterWindowWeeks || 6)));
-  const baseWeeks = caseRow.baseline.weeks.filter((w) => w.all > 0);
+  // A backdated completion must never let a week appear on both sides of the comparison.
+  const cutoff = caseRow.reworkDoneAt ? toMs(caseRow.reworkDoneAt) : Infinity;
+  const baseWeeks = caseRow.baseline.weeks.filter((w) => w.all > 0 && toMs(w.weekStart) + WEEK <= cutoff);
   const before = pooledShare(baseWeeks);
   const beforeShare = round(before, 3);
   const beforeAll = mean(baseWeeks.map((w) => w.all));
@@ -168,6 +170,16 @@ export function verdict(caseRow: CaseRow, weekly: readonly WeeklyPoint[], now: s
     };
   }
   if (pValue < P_THRESHOLD && -changePct >= MIN_DROP && !activityChanged) {
+    if (actualCostHours <= 0 || saved < actualCostHours - 1e-8) {
+      const gap = actualCostHours <= 0
+        ? 'There is no rework cost to compare against.'
+        : `Another ${fmtHours(actualCostHours - saved)} would cover ${costWord} of ${fmtHours(actualCostHours)}.`;
+      return {
+        ...common,
+        state: 'not_clear',
+        sentence: `Leak in ${area} fell by ${pct} (${fmtP(pValue)}). Payback is still unconfirmed. ${savedPhrase} ${gap}`,
+      };
+    }
     return {
       ...common,
       state: 'paid_off',
@@ -194,7 +206,7 @@ export function verdict(caseRow: CaseRow, weekly: readonly WeeklyPoint[], now: s
 export function verdictFor(caseRow: CaseRow, facts: readonly IssueFact[], settings: Settings, now: string): Verdict {
   if (!caseRow.reworkDoneAt || toMs(caseRow.reworkDoneAt) > toMs(now)) return verdict(caseRow, [], now);
   const from = toDateOnly(mondayOnOrAfter(toMs(caseRow.reworkDoneAt)));
-  const to = toDateOnly(toMs(now));
+  const to = toDateOnly(Math.min(toMs(now), toMs(from) + MAX_SAVINGS_WEEKS * WEEK));
   if (to < from) return verdict(caseRow, [], now);
   const map = computeMap(facts, settings, `custom:${from}_${to}`, now, { dataset: caseRow.dataset });
   return verdict(caseRow, map.areas.find((a) => a.area.id === caseRow.areaId)?.weekly ?? [], now);

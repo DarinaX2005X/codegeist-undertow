@@ -8,7 +8,7 @@ export const inJira = typeof window !== 'undefined' && window.self !== window.to
 export const useHarness = import.meta.env.DEV && !inJira;
 
 export async function getIssueContext(issueKey: string): Promise<ApiResponse<PanelView>> {
-  if (useHarness) {
+  if (import.meta.env.DEV && !inJira) {
     const h = await import('./dev');
     return h.answer(issueKey);
   }

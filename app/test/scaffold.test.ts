@@ -72,3 +72,32 @@ describe('Forge SQL schema', () => {
     }
   });
 });
+
+describe('installation diagnostic', () => {
+  it('allows only fixed responses and carries app metadata for Rovo', () => {
+    const parsed = yaml.load(fs.readFileSync(path.resolve(__dirname, '../manifest.yml'), 'utf8')) as {
+      modules: { webtrigger: { response: { type: string; outputs: { key: string }[] } }[] };
+      app: { rovo: { tag: string } };
+    };
+    expect(parsed.app.rovo.tag).toBe('undertow');
+    for (const {response} of parsed.modules.webtrigger) {
+      expect(response.type).toBe('static');
+      expect(response.outputs.map(o => o.key).sort()).toEqual(['denied', 'failed', 'verified']);
+    }
+  });
+  it('never reads maps, starts syncs or serves jobs, even with a valid diagnostic key', async () => {
+    vi.stubEnv('UNDERTOW_SELFCHECK_KEY', 'unit-test');
+    try {
+      expect(await entry.selfcheck({})).toEqual({ outputKey: 'denied' });
+      for (const op of ['map', 'job', 'sync']) {
+        const result = await entry.selfcheck({
+          headers: { 'x-undertow-key': ['unit-test'] },
+          queryParameters: { op: [op] },
+        });
+        expect(result).toEqual({ outputKey: 'denied' });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

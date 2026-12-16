@@ -50,7 +50,7 @@ export function match(pattern: string, pathname: string): ScreenProps['params'] 
   for (let i = 0; i < p.length; i++) {
     const seg = p[i]!;
     const val = s[i]!;
-    if (seg.startsWith(':')) params[seg.slice(1)] = decodeURIComponent(val);
+    if (seg.startsWith(':')) { try { params[seg.slice(1)] = decodeURIComponent(val); } catch { return null; } }
     else if (seg !== val) return null;
   }
   return params;

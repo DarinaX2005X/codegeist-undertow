@@ -103,8 +103,9 @@ describe("the engine finds the sample's story on its own", () => {
     expect(g.caseOpen?.some((x) => !x.caseOpen)).toBe(true);
   });
 
-  it('the two past cases: one paid off, one not clear', () => {
-    expect(g.cases.map((c) => c.state).sort()).toEqual(['not_clear', 'paid_off']);
+  it('Checkout improved but recovered only nine percent of its cost', () => {
+    expect(g.cases.map((c) => c.state)).toEqual(['not_clear', 'not_clear']);
+    expect(g.cases.find(c => c.areaId === 'checkout')).toMatchObject({ paybackProgress: 0.09, realisedSavingsHours: 15.5, actualCostHours: 170.5 });
     for (const c of g.cases) expect(c.sentence).not.toMatch(/caus/i);
   });
 });

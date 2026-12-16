@@ -14,7 +14,7 @@ import { openUndertow, payoffQuestion } from '../../../../src/agent/questions';
 import { Choose } from './Choose';
 import { Balance, CaseStage, CheckPlot, OutLink, Steps, afterWeeks, sharesOf } from './parts';
 import {
-  VERDICT_WORD, buildPhase, caseSteps, hoursBalance, hoursSentence, paybackRange, periodLabel, plural, shareWords, verdictHeadline,
+  VERDICT_WORD, buildPhase, caseSteps, hoursBalance, paybackRange, periodLabel, plural, verdictHeadline, verdictLead,
 } from './words';
 import './cases.css';
 
@@ -22,7 +22,7 @@ const POLL_MS = 1500;
 
 export function CaseScreen({ caseId }: { caseId: string }) {
   const s = useShell();
-  const jobId = s.query.get('job');
+  const [jobId, setJobId] = useState(s.query.get('job'));
   const [c, setC] = useState<ReworkCase | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -43,14 +43,15 @@ export function CaseScreen({ caseId }: { caseId: string }) {
     };
   }, [caseId, jobId, tick]);
 
-  const phase = c ? buildPhase(c, job?.state === 'failed') : null;
+  const running = job && job.state !== 'done' && job.state !== 'failed';
+  const phase = c ? (running ? 'building' : buildPhase(c, job?.state === 'failed')) : null;
   useEffect(() => {
-    if (phase !== 'building') return;
+    if (phase !== 'building' || err) return;
     const t = setTimeout(() => setTick((x) => x + 1), POLL_MS);
     return () => clearTimeout(t);
-  }, [phase, c]);
+  }, [phase, c, err]);
 
-  if (err && !c)
+  if (err)
     return (
       <main className="ut-page uc-case">
         <div className="ut-gutter uc-case__problem">
@@ -59,7 +60,7 @@ export function CaseScreen({ caseId }: { caseId: string }) {
             tone="problem"
             icon={<IconAlert />}
             title={err.code === 'FORBIDDEN' ? 'This case covers projects you cannot open' : 'This case could not be opened'}
-            action={<Button variant="secondary" onClick={() => s.navigate(PATHS.cases)}>All cases</Button>}
+            action={<Button variant="secondary" onClick={() => { setErr(null); setTick((x) => x + 1); }}>Try again</Button>}
           >
             {err.message}
           </Notice>
@@ -71,7 +72,7 @@ export function CaseScreen({ caseId }: { caseId: string }) {
   return showCheck ? (
     <CheckView c={c} onChange={setC} />
   ) : (
-    <BuildView c={c} job={job} phase={phase!} onRetried={(j) => { setJob(j); setTick((x) => x + 1); }} onChange={setC} />
+    <BuildView c={c} job={job} phase={phase!} onRetried={(j) => { s.navigate(`${PATHS.case(c.caseId)}?job=${encodeURIComponent(j.jobId)}`, { replace: true }); setJobId(j.jobId); setJob(j); setTick((x) => x + 1); }} onChange={setC} />
   );
 }
 
@@ -111,8 +112,8 @@ function BuildView({ c, job, phase, onRetried, onChange }: { c: ReworkCase; job:
   const title =
     phase === 'building' ? `Building the case for ${c.areaName}`
       : phase === 'built' ? `The case for ${c.areaName} is ready`
-        : phase === 'half' ? `The epic is ready, the page is not`
-          : `The case for ${c.areaName} could not be created`;
+        : phase === 'half' ? `The Jira epic is ready but the page is missing`
+          : `Work on the ${c.areaName} case stopped`;
 
   return (
     <main className="ut-page uc-case" aria-labelledby="uc-case-title" data-phase={phase}>
@@ -130,16 +131,16 @@ function BuildView({ c, job, phase, onRetried, onChange }: { c: ReworkCase; job:
           ) : (
             <>
               <Steps steps={steps} />
-              {phase === 'building' && <p className="ut-small">Undertow writes as you, so the epic, the stories and the page show you as their author. You can leave this page; the case keeps building and this page picks it up again.</p>}
+              {phase === 'building' && <p className="ut-small">Undertow is creating the case on your behalf. You can leave and return to Rework cases to check progress.</p>}
               {phase === 'half' && <PageRetry c={c} onRetried={onRetried} />}
-              {phase === 'failed' && <EpicRetry c={c} project={project} message={job?.error?.message} onRetried={onRetried} />}
+              {phase === 'failed' && <EpicRetry c={c} project={project} message={c.buildError ?? job?.error?.message} onRetried={onRetried} />}
             </>
           )}
         </aside>
       </div>
-      {(phase === 'built' || phase === 'half') && (
+      {phase !== 'failed' && (
         <div className="ut-gutter">
-          <Waiting c={c} onChange={onChange} />
+          <Waiting c={c} onChange={onChange} canMark={phase !== 'building'} />
         </div>
       )}
     </main>
@@ -156,7 +157,7 @@ function Built({ c }: { c: ReworkCase }) {
           unit="weeks"
           value={pb.mid}
           format={fmtH}
-          caption={`to pay back. The ${plural(c.plan.stories.length, 'story', 'stories')} take ${fmtWhole(c.plan.costHours)} hours; bringing ${c.areaName} to a typical share of lost hours saves about ${fmtH(c.plan.savingsPerWeek.mid)} hours a week.`}
+          caption={`to break even on the ${fmtH(c.plan.costHours)} h estimate if ${c.areaName} reaches the median and recovers ${fmtH(c.plan.savingsPerWeek.mid)} h a week.`}
         />
       )}
       {pb && paybackRange(c.plan) && <p className="ut-small">Payback is {paybackRange(c.plan)}, depending on how busy the weeks are.</p>}
@@ -183,20 +184,20 @@ function PageRetry({ c, onRetried }: { c: ReworkCase; onRetried: (j: Job) => voi
   const [error, setError] = useState<string | null>(null);
   const off = spaces.status === 'error' && spaces.error.code === 'CONFLUENCE_NOT_CONNECTED';
   useEffect(() => {
-    if (!space && spaces.status === 'ok' && spaces.data[0]) setSpace(spaces.data[0].id);
+    if (spaces.status === 'ok' && !spaces.data.some((x) => x.canCreate && x.id === space)) setSpace(undefined);
   }, [spaces.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const retry = async () => {
     setPending(true);
     setError(null);
-    const r = await api('buildCase', { plan: c.plan, epicProjectKey: c.epicKey?.split('-')[0] ?? '', caseId: c.caseId, ...(space ? { spaceId: space } : {}) });
+    const r = await api('buildCase', { plan: c.plan, epicProjectKey: c.epicKey?.split('-')[0] ?? '', caseId: c.caseId, withPage: true, ...(space ? { spaceId: space } : {}) });
     setPending(false);
     if (r.ok) onRetried(r.data.job);
     else setError(r.error.message);
   };
   return (
     <div className="uc-retry">
-      <Notice tone="problem" icon={<IconAlert />} title="Confluence did not take the page">
-        {c.pageError} The epic {c.epicKey} and its stories are created and safe; only the page is missing.
+      <Notice tone="info" icon={<IconInfo />} title={`${c.epicKey} and its stories are safe in Jira`}>
+        Only the page is missing. Choose a space you can write in and Undertow writes just the page, then links it from the epic.
       </Notice>
       {off ? (
         <p className="ut-small">Connect Confluence to Undertow first: Jira asks for it when an admin opens Apps, Undertow. Then come back and write the page.</p>
@@ -205,12 +206,12 @@ function PageRetry({ c, onRetried }: { c: ReworkCase; onRetried: (j: Job) => voi
           label="Confluence space for the page"
           value={space}
           onChange={setSpace}
-          options={spaces.status === 'ok' ? spaces.data.map((x) => ({ id: x.id, label: x.name, note: x.key })) : []}
+          options={spaces.status === 'ok' ? spaces.data.filter((x) => x.canCreate).map((x) => ({ id: x.id, label: x.name, note: x.key })) : []}
           placeholder={spaces.status === 'loading' ? 'Reading your spaces' : 'Choose a space'}
         />
       )}
       {error && <p className="ut-field__error">{error}</p>}
-      <Button variant="primary" pending={pending ? 'Writing the page' : false} disabled={off || !space} onClick={retry}>
+      <Button variant="primary" pending={pending ? 'Writing the page' : false} disabled={off || !space || !spaces.data?.some((x) => x.id === space && x.canCreate)} onClick={retry}>
         Write the page
       </Button>
     </div>
@@ -230,19 +231,19 @@ function EpicRetry({ c, project, message, onRetried }: { c: ReworkCase; project:
   };
   return (
     <div className="uc-retry">
-      <Notice tone="problem" icon={<IconAlert />} title={`Jira did not let Undertow create the epic in ${project}`}>
-        {message ?? 'Jira refused the request.'} Nothing half-made was left behind. Ask a Jira admin for the “Create issues” permission in {project}, then try again; Undertow picks up where it stopped.
+      <Notice tone="problem" icon={<IconAlert />} title="The case is incomplete">
+        {message ?? 'Undertow could not finish this step.'} {c.epicKey ? `The epic ${c.epicKey} already exists. A retry resumes from the last completed step.` : 'Check your Jira permissions before retrying.'}
       </Notice>
       {error && <p className="ut-field__error">{error}</p>}
       <Button variant="secondary" pending={pending ? 'Trying again' : false} onClick={retry}>
-        Try the epic again
+        Resume building
       </Button>
     </div>
   );
 }
 
 /* Built, rework not done yet: the check after in its waiting state, with the way to start it. */
-function Waiting({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) => void }) {
+function Waiting({ c, onChange, canMark = true }: { c: ReworkCase; onChange: (c: ReworkCase) => void; canMark?: boolean }) {
   const s = useShell();
   const before = useMemo(() => sharesOf(c.baseline.weeks), [c.baseline.weeks]);
   const sample = c.dataset === 'sample' && s.overview.datasets.sample.source === 'bundled';
@@ -253,7 +254,7 @@ function Waiting({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) => 
         <p className="ut-body">
           {c.epicKey ? `When ${c.epicKey} is done in Jira` : 'When the rework is marked done'}, Undertow measures {c.areaName} week by week for {c.verdict.windowWeeks} weeks and compares it with the {before.length} weeks below. Then it tells you, in hours, what came back against the {fmtWhole(c.plan.costHours)} hours planned.
         </p>
-        {!sample && <MarkDone c={c} onChange={onChange} />}
+        {!sample && canMark && <MarkDone c={c} onChange={onChange} />}
       </div>
       <CheckPlot areaName={c.areaName} before={before} after={[]} windowWeeks={c.verdict.windowWeeks} />
     </section>
@@ -264,7 +265,7 @@ const DAY = 86_400_000;
 function MarkDone({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) => void }) {
   const s = useShell();
   const now = Date.parse(s.now);
-  const opts = [0, 7, 14, 28].map((d) => ({ id: String(d), label: d === 0 ? 'Today' : d === 7 ? 'A week ago' : `${d / 7} weeks ago`, note: dateText(new Date(now - d * DAY).toISOString()) }));
+  const opts = [0, 7, 14, 28].filter((d) => !d || now - d * DAY >= Date.parse(c.createdAt)).map((d) => ({ id: String(d), label: d === 0 ? 'Today' : d === 7 ? 'A week ago' : `${d / 7} weeks ago`, note: dateText(new Date(now - d * DAY).toISOString()) }));
   const [when, setWhen] = useState('0');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -295,11 +296,11 @@ function CheckView({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) =
   const v = c.verdict;
   const before = useMemo(() => sharesOf(c.baseline.weeks), [c.baseline.weeks]);
   const from = c.reworkDoneAt ? mondayAfter(c.reworkDoneAt) : null;
-  const to = s.now.slice(0, 10);
+  // The chart and verdict both stop at the most recent fully elapsed Sunday.
+  const fullWeeks = from ? Math.min(52, Math.floor((Date.parse(s.now) - Date.parse(from)) / (7 * DAY))) : 0;
+  const to = from && fullWeeks > 0 ? new Date(Date.parse(from) + (fullWeeks * 7 - 1) * DAY).toISOString().slice(0, 10) : '';
   const after = useCall('getArea', from && from < to ? { dataset: c.dataset, period: `custom:${from}_${to}` as PeriodKey, areaId: c.areaId } : null);
   const b = hoursBalance(c, s.now);
-  const shares = shareWords(v);
-  const verdictLine = v.sentence.replace(/^(Not clear yet|Not clear|No improvement|Measuring|Waiting for the rework):\s*/, '');
 
   return (
     <main className="ut-page uc-case uc-check" aria-labelledby="uc-check-title" data-verdict={v.state}>
@@ -307,36 +308,40 @@ function CheckView({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) =
         <Crumbs name={`${c.areaName}, ${dateText(c.createdAt)}`} />
       </div>
       <section className="uc-check__lead ut-gutter">
-        <p className="ut-label uc-check__state">
-          <VerdictMark c={c} /> {VERDICT_WORD[v.state]}
+        <p className="uc-kicker uc-check__state">
+          {VERDICT_WORD[v.state]}
           {v.activityChanged ? ', with a caution' : ''}
         </p>
-        <h1 className="ut-display uc-check__verdict" id="uc-check-title">{verdictHeadline(c)}</h1>
-        <p className="uc-check__text">{hoursSentence(c, s.now)}</p>
+        <h1 className="ut-display uc-check__verdict" id="uc-check-title">{verdictHeadline(c, s.now)}</h1>
+        <p className="uc-check__text">{verdictLead(c, s.now)}</p>
       </section>
 
       <div className="uc-check__grid ut-gutter">
-        <div className="uc-check__plot ut-sheet">
+        <div className="uc-check__plot">
+          <header className="uc-check__readout">
+            <div><span className="uc-kicker">Lost time · before</span><b>{Math.round(v.beforeShare * 100)}%</b></div>
+            <div><span className="uc-kicker">After · {v.weeksAfter} {v.weeksAfter === 1 ? 'week' : 'weeks'}</span><b>{v.afterShare === undefined ? '—' : Math.round(v.afterShare * 100) + '%'}</b></div>
+            <p className="ut-small">Share of hours spent on fixes and slower features</p>
+          </header>
           <CheckPlot
             areaName={c.areaName}
             before={before}
             after={after.status === 'ok' ? afterWeeks(after.data.weekly) : []}
             doneAt={c.reworkDoneAt}
             windowWeeks={v.windowWeeks}
-            loadingAfter={after.status === 'loading'}
+            loadingAfter={!!to && after.status === 'loading'}
           />
           <div className="uc-check__judged">
-            <p className="ut-body">
-              {shares ? `${shares}. ` : ''}
-              {verdictLine}
-            </p>
+            {after.status === 'error' && <Notice tone="info" title="Weekly detail unavailable" action={<Button variant="secondary" onClick={() => after.reload()}>Try again</Button>}>{after.error.message}</Notice>}
+            <h2 className="ut-heading">What the comparison tells us</h2>
+            <p className="ut-body">{v.sentence}</p>
             {v.activityChanged && (
               <Notice tone="info" icon={<IconInfo />} title="The team’s hours in this area changed a lot">
                 When much more or much less work happens in an area, its share of lost hours moves for reasons of its own, so Undertow does not call this a payoff on its own.
               </Notice>
             )}
             <p className="ut-small">
-              Undertow compares the same kinds of issues in the same area before and after; a fall that lines up with the rework correlates with it. It does not claim the rework caused every change.
+              This comparison shows how work changed after the fix. Changes in workload or issue mix could also explain the difference.
             </p>
           </div>
         </div>
@@ -414,28 +419,6 @@ function Made({ c }: { c: ReworkCase }) {
         </div>
       )}
     </dl>
-  );
-}
-
-/* The case's trench in small: the dotted tide is the share before, the floor the share after (risen when it paid off). */
-export function VerdictMark({ c, size = 'm' }: { c: ReworkCase; size?: 'm' | 'l' }) {
-  const v = c.verdict;
-  const W = size === 'l' ? 120 : 28;
-  const H = size === 'l' ? 72 : 20;
-  const top = size === 'l' ? 10 : 4;
-  const k = (H - top - 4) / Math.max(v.beforeShare, v.afterShare ?? 0, 0.05);
-  const before = top + v.beforeShare * k;
-  const after = v.afterShare !== undefined ? top + v.afterShare * k : null;
-  const floor = after ?? before;
-  const x1 = W * 0.2;
-  const x2 = W * 0.8;
-  return (
-    <svg className="uc-vmark" data-size={size} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-      <rect x="0" y={top} width={W} height={H - top} className="uc-vmark__water" />
-      <path d={`M0 ${top + 2} H${x1 - 3} L${x1} ${floor} H${x2} L${x2 + 3} ${top + 2} H${W} V${H} H0 Z`} className="uc-vmark__ground" data-rose={after !== null && after < before - 0.5 ? true : undefined} />
-      {after !== null && <path d={`M${x1} ${before} H${x2}`} className="uc-vmark__tide" />}
-      <path d={`M0 ${top} H${W}`} className="uc-vmark__surface" />
-    </svg>
   );
 }
 

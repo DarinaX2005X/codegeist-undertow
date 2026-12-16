@@ -84,6 +84,7 @@ export async function startSync(deps: SyncDeps, opts: StartSyncOptions): Promise
   const sameScope = JSON.stringify(keys) === JSON.stringify([...state.projectKeys].sort()) && opts.lookbackDays === state.lookbackDays;
   const wantFull =
     opts.mode === 'full' ||
+    (state.lastSyncAt !== undefined && opts.accountId !== state.readAs) ||
     ((opts.mode ?? 'auto') === 'auto' && (!state.lastSyncAt || !sameScope || state.stale === true || !state.lastFullSyncAt || Date.parse(now) - Date.parse(state.lastFullSyncAt) > FULL_SYNC_EVERY_MS));
   const job = await createJob(deps.kv, 'sync', opts.dataset, now, jobId);
   const body: SyncEventBody = {

@@ -51,13 +51,13 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
+      document.body.style.overflow = oldOverflow;
+      prev?.focus?.({preventScroll: true});
     };
-  }, [onClose]);
+  }, []);
 
   const rows = req.plain
     ? req.plain.map((r) => ({ key: r.issueKey, hours: r.contribution }))
@@ -68,7 +68,24 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
 
   return (
     <div className="ut-rs-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="ut-rs ut-sheet" role="dialog" aria-modal aria-labelledby="ut-rs-title" tabIndex={-1} ref={ref}>
+      <div className="ut-rs ut-sheet" role="dialog" aria-modal aria-labelledby="ut-rs-title" tabIndex={-1} ref={ref}
+        onKeyDown={e => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            onClose();
+          } else if (e.key === 'Tab') {
+            const targets = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, a[href], [tabindex="0"]');
+            const first = targets[0];
+            const last = targets[targets.length - 1];
+            if (e.shiftKey && (document.activeElement === first || document.activeElement === e.currentTarget)) {
+              e.preventDefault();
+              last?.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first?.focus();
+            }
+          }
+        }}>
         <header className="ut-rs__head">
           <div className="ut-rs__what">
             <p className="ut-fig-l ut-rs__num">
@@ -82,7 +99,7 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
             <IconClose size={18} />
           </button>
         </header>
-        <div className="ut-rs__body">
+        <div className="ut-rs__body" tabIndex={0} role="region" aria-label="Issues">
           {req.plain && rows.length ? (
             <PlainRows rows={req.plain} keyLink={s.issueLink} />
           ) : rows.length ? (

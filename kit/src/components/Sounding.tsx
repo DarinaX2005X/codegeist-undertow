@@ -96,6 +96,7 @@ function useSink(targets: number[], key: string) {
     from.current = targets.map((_, i) => cur.current[i] ?? 0);
     const t0 = performance.now();
     const dur = 760;
+    const delay = Math.min(40, 300 / targets.length);
     let raf = 0;
     const ease = (t: number) => {
       const c1 = 0.9, c3 = c1 + 1;
@@ -105,7 +106,7 @@ function useSink(targets: number[], key: string) {
       const t = Math.min(1, (now - t0) / dur);
       const next = targets.map((v, i) => {
         // each trench starts a little after its left neighbour, so the group never moves as one block
-        const ti = Math.max(0, Math.min(1, (t * dur - i * 40) / (dur - (targets.length - 1) * 40)));
+        const ti = Math.max(0, Math.min(1, (t * dur - i * delay) / (dur - (targets.length - 1) * delay)));
         return from.current[i] + (v - from.current[i]) * ease(ti);
       });
       cur.current = next;
@@ -124,7 +125,7 @@ export function Sounding({
 }: SoundingProps) {
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<string | null>(null);
-  const down = orientation === 'down' || (orientation === 'auto' && !mini && width > 0 && width < 560);
+  const down = orientation === 'down' || (orientation === 'auto' && !mini && width > 0 && (width < 560 || areas.length * 82 + 48 > width));
 
   const ready = state === 'ready' && areas.length > 0;
   const lost = ready ? areas.map((a) => a.lostHours) : areas.map(() => 0);
@@ -251,7 +252,7 @@ export function Sounding({
                   {troughOrder(a.issues).slice(0, -1).map((iss) => {
                     cum += iss.hours;
                     const v = geo.dpx(cum * scale);
-                    return <path key={iss.key} d={`M${P(u0, v)} L${P(u1, v)}`} data-basis={iss.basis} />;
+                    return <path key={iss.kind + iss.key} d={`M${P(u0, v)} L${P(u1, v)}`} data-basis={iss.basis} />;
                   })}
                 </g>
               );
@@ -298,11 +299,12 @@ export function Sounding({
             areas.map((a, i) => {
               const mid = i * geo.col + geo.col / 2;
               const v = floors[i];
-              const big = a.id === selectedId;
+              const big = a.id === selectedId && (down ? width >= 360 : geo.col > 114) && a.lostHours < 1000;
               return (
                 <text
                   key={a.id}
                   className="ut-sounding__fig"
+                  style={{ paintOrder: 'stroke', strokeWidth: 5, stroke: 'color-mix(in srgb, var(--land) 55%, var(--field))', strokeLinejoin: 'round' }}
                   data-big={big || undefined}
                   data-estimated={a.loggedShare < 0.5 || undefined}
                   {...(down
@@ -348,7 +350,7 @@ export function Sounding({
             return (
               <button
                 key={a.id}
-                className="ut-sounding__col"
+                className="ut-sounding__col" title={aria}
                 style={style}
                 data-tier={geo.stagger ? (i % 2 ? 'high' : 'low') : undefined}
                 data-edge={geo.stagger ? (i === 0 ? 'start' : i === areas.length - 1 ? 'end' : undefined) : undefined}

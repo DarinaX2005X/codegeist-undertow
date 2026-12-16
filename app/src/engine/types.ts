@@ -211,7 +211,7 @@ export interface ReworkCase {
   buildError?: string;
   /** The step a retry resumes from after a failure. */
   resumeFrom?: CaseState;
-  /** Built by create_rework_epic: epic and stories only, no Confluence page. */
+  /** Explicitly approved in the case builder: epic and stories only, no Confluence page. */
   epicOnly?: boolean;
   verdict: Verdict;
   version: number;

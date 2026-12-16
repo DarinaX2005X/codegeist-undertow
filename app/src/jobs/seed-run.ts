@@ -306,9 +306,11 @@ interface Ctx {
   budgetMs: number;
   rec: SeedRecord;
   transitions: Transitions;
+  /** Something was done in this event: only then may the budget end it (so every event moves forward). */
+  worked: boolean;
 }
 
-const over = (c: Ctx): boolean => Date.parse(c.deps.now()) - c.t0 > c.budgetMs;
+const over = (c: Ctx): boolean => c.worked && Date.parse(c.deps.now()) - c.t0 > c.budgetMs;
 
 async function save(c: Ctx, patch: Partial<SeedRecord>, drop: (keyof SeedRecord)[] = []): Promise<void> {
   const next = { ...c.rec, ...patch };
@@ -328,6 +330,7 @@ async function takeLease(deps: SeedDeps, jobId: string): Promise<boolean> {
 }
 
 async function beat(c: Ctx, message: string, processed?: number): Promise<void> {
+  c.worked = true;
   const now = c.deps.now();
   await c.deps.kv.set(LEASE_KEY, { jobId: c.rec.jobId, heartbeatAt: now }, 3600);
   await patchJob(c.deps.kv, c.rec.jobId as string, { state: 'running', message, heartbeatAt: now, ...(processed !== undefined ? { processed } : {}), clearResume: true });
@@ -354,8 +357,9 @@ export async function runSeedEvent(deps: SeedDeps, body: SeedEventBody): Promise
       now: () => Date.parse(deps.now()),
       maxInlineWaitMs: 90_000,
     });
-    ctx = { deps, jira, plan: planOf(deps, rec), t0: Date.parse(deps.now()), budgetMs: deps.eventBudgetMs ?? 540_000, rec, transitions: new Transitions(jira) };
+    ctx = { deps, jira, plan: planOf(deps, rec), t0: Date.parse(deps.now()), budgetMs: deps.eventBudgetMs ?? 540_000, rec, transitions: new Transitions(jira), worked: false };
     await beat(ctx, 'Putting the sample into Jira');
+    ctx.worked = false;
     for (;;) {
       const stage = ctx.rec.stage;
       const r: StageResult =

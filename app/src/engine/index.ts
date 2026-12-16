@@ -10,7 +10,7 @@ import { verdict } from './verdict';
 export * from './types';
 export { NO_AREA, attributeAreas, chooseAreaSource, resolveAreas, slug, withAreas } from './attribution';
 export type { AreaSource, Attribution, SourceChoice } from './attribution';
-export { estimateSlices } from './estimate';
+export { CAPPED_MARK, MAX_STRETCH_WORKING_DAYS, estimateSlices, isCappedSlice } from './estimate';
 export type { EstimateOptions, StatusInterval } from './estimate';
 export { ENGINE_VERSION, MIN_FEATURES, computeMap } from './map';
 export type { MapOptions } from './map';

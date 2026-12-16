@@ -60,6 +60,17 @@ describe('prepared questions', () => {
 });
 
 describe('the exported handlers', () => {
+  it('forwards only the caller from the second Forge argument to action logic', async () => {
+    const { actionHandlers, build_case } = await import('../src/actions');
+    const spy = vi.spyOn(actionHandlers, 'build_case').mockResolvedValue({ ok: true, dataset: 'sample', summary: 'preview', openInUndertow: '' });
+    const payload = { area: 'Payments', context: { accountId: 'untrusted' } };
+    await build_case(payload, { accountId: 'verified' });
+    await build_case(payload);
+    expect(spy.mock.calls[0]?.[0].context?.accountId).toBe('verified');
+    expect(spy.mock.calls[1]?.[0].context?.accountId).toBeUndefined();
+    spy.mockRestore();
+  });
+
   it('answer an internal failure with a short sentence and no internal detail', async () => {
     const { get_area_cost, check_payoff } = await import('../src/actions');
     for (const res of [await get_area_cost({ area: 'payments' }), await check_payoff(undefined as never)]) {

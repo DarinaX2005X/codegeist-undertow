@@ -9,7 +9,7 @@ const POLL_MS = 2000;
 const n = (x: number) => x.toLocaleString('en-US');
 
 /** What putting the sample into Jira creates, as the seeder's budget sets it (PLAN: under 500 issues, 2,000 worklogs). */
-export const SEED_SIZE = { issues: 486, worklogs: 1912, minutes: '2 to 4' };
+export const SEED_SIZE = { issues: 467, worklogs: 1761 };
 
 export type SeedPhase = 'none' | 'running' | 'waiting' | 'done' | 'failed' | 'interrupted';
 

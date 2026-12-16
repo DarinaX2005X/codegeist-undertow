@@ -1,13 +1,11 @@
-// The map: the first screen of the global page. The computed statement about the area that lost the most, the
-// product drawn as a cross-section whose trenches are the hours lost, and the selected area's sheet laid over the
-// ground with its numbers (each opens its issues) and the way to build the case.
+// One map of measured areas alongside a quarterly break-even forecast.
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Figure, IconInfo, IssueKey, Sounding, SoundingKey } from '@kit';
-import type { Area, LossKind } from '@kit';
+import { Button } from '@kit';
+import type { Area } from '@kit';
 import type { AreaResult, MapResult } from '@engine-types';
 import type { MapView } from '@contract';
 import {
-  NO_AREA_ID, SAMPLE_NAME, basisWord, featureTaxHours, fmtH, fmtWhole, fmtX, inProductOrder, periodPhrase, rangeText,
+  NO_AREA_ID, basisWord, featureTaxHours, fmtH, fmtX, inProductOrder, periodPhrase,
   toKitArea, unplannedHours,
 } from '../api/adapter';
 import { useCall } from '../api/useCall';
@@ -17,6 +15,9 @@ import { ReceiptsSheet } from '../area/ReceiptsSheet';
 import type { ReceiptsRequest } from '../area/ReceiptsSheet';
 import { JobNotice, useJob } from './job';
 import { MapStateScreen } from './MapStates';
+import { NoLeak } from './NoLeak';
+import { Bathymetry } from './Bathymetry';
+import { quarterBudget } from '../cases/Quarter';
 import './map.css';
 
 export function MapScreen() {
@@ -38,7 +39,8 @@ export function MapScreen() {
     if (code === 'FORBIDDEN') return <MapStateScreen kind="forbidden" message={map.error.message} />;
     return <MapStateScreen kind="failed" message={map.error.message} onRetry={() => map.reload()} />;
   }
-  if (map.data.totals.allHours <= 0) return <MapStateScreen kind="no-hours" map={map.data} />;
+  // a synced scope where nothing leaks (or nothing can be measured) gets the honest account, not a flat section
+  if (map.data.totals.leak < 1) return <NoLeak map={map.data} />;
 
   const previous = before.status === 'ok' ? before.data : before.status === 'error' ? null : undefined;
   return <MapView map={map.data} previous={previous} previousLabel={prev.label} jobNotice={<JobNotice map={map.data} job={job} />} />;
@@ -60,245 +62,120 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
       }),
     [ordered, previous],
   );
-  const worst = useMemo(() => [...map.areas].filter((a) => a.area.id !== NO_AREA_ID).sort((x, y) => y.leak.hours - x.leak.hours)[0], [map]);
+  const worst = useMemo(() => [...map.areas].filter((a) => a.area.id !== NO_AREA_ID).sort((x, y) => y.leak.hours - x.leak.hours)[0] ?? ordered[0], [map, ordered]);
   const [selected, setSelected] = useState<string | undefined>(worst?.area.id);
   useEffect(() => setSelected(worst?.area.id), [worst?.area.id]);
   const [receipts, setReceipts] = useState<ReceiptsRequest | null>(null);
 
-  const seaHeight = useSeaHeight();
-  const sel = map.areas.find((a) => a.area.id === selected) ?? worst;
-  const selKit = kit.find((a) => a.id === sel?.area.id);
-  const anyFeature = map.areas.some((a) => featureTaxHours(a) > 0);
-  const phrase = periodPhrase(map.period);
 
-  return (
-    <main className="ut-page ut-map" aria-labelledby="ut-map-statement">
-      <section className="ut-map__lead ut-gutter">
-        <div className="ut-map__say">
-          <Statement worst={worst} phrase={phrase} />
-          <p className="ut-map__sub">
-            <LeadSentence worst={worst} />
-            {' '}Every number below opens the Jira issues it is counted from.
-          </p>
-          {sample && (
-            <p className="ut-map__sample">
-              <IconInfo size={18} />
-              <span>
-                {SAMPLE_NAME} is a sample storefront product with a year of Jira history, measured by the same engine as your own issues. Switch to Your Jira to map your projects.
-              </span>
-            </p>
-          )}
-          {jobNotice}
-        </div>
-        <Total map={map} kit={kit} phrase={phrase} onOpen={setReceipts} />
-      </section>
-
-      <div className="ut-map__sea">
-        <Sounding areas={kit} selectedId={sel?.area.id} onSelect={setSelected} previousLabel={previousLabel} height={seaHeight} />
-      </div>
-
-      {sel && selKit && (
-        <div className="ut-map__below ut-gutter">
-          <AreaSheet
-            a={sel}
-            kitArea={selKit}
-            periodLabel={map.period.label}
-            range={rangeText(map.period.from, map.period.to)}
-            phrase={phrase}
-            previousLabel={previousLabel}
-            onReceipts={setReceipts}
-          />
-          <aside className="ut-map__top" aria-label={`Heaviest issues in ${sel.area.name}`}>
-            <div className="ut-map__total-below">
-              <Total map={map} kit={kit} phrase={phrase} onOpen={setReceipts} />
-            </div>
-            <h3 className="ut-label ut-map__toph">Heaviest issues in {sel.area.name}</h3>
-            {selKit.issues.length ? (
-              <ol className="ut-map__toplist">
-                {selKit.issues.slice(0, 4).map((i) => (
-                  <li key={`${i.kind}-${i.key}`}>
-                    <IssueKey k={i.key} {...s.issueLink(i.key)} />
-                    <span className="ut-map__topsum">
-                      {i.summary}
-                      <span className="ut-map__topkind">{KIND_WORD[i.kind]}</span>
-                    </span>
-                    <span className="ut-fig-m">
-                      {fmtH(i.hours)}
-                      <span className="ut-figure__unit"> h</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="ut-small">No issue in {sel.area.name} cost hours to fixes or slower features {phrase}.</p>
-            )}
-            <SoundingKey previousLabel={previousLabel} parts={anyFeature} previous={previous !== null} />
-          </aside>
-        </div>
-      )}
-
-      {receipts && <ReceiptsSheet req={receipts} onClose={() => setReceipts(null)} />}
-    </main>
-  );
-}
-
-/* The survey's title block, as a chart carries one: what share of all the hours worked in the period was lost,
-   across how many areas. Opens every issue behind the total. */
-function Total({ map, kit, phrase, onOpen }: { map: MapView; kit: Area[]; phrase: string; onOpen: (r: ReceiptsRequest) => void }) {
-  const { leak, allHours } = map.totals;
-  if (allHours <= 0 || leak <= 0) return null;
-  const share = leak / allHours;
-  const areas = map.areas.filter((a) => a.area.id !== NO_AREA_ID).length;
-  const everything: Area = {
-    ...kit[0]!,
-    id: 'all',
-    name: 'All areas',
-    lostHours: leak,
-    issues: kit.flatMap((a) => a.issues.map((i) => ({ ...i, status: `${a.name}. ${i.status}` }))).sort((x, y) => y.hours - x.hours),
-    byKind: kit.reduce(
-      (t, a) => ({ bug: t.bug + a.byKind.bug, incident: t.incident + a.byKind.incident, reopened: t.reopened + a.byKind.reopened, feature: t.feature + a.byKind.feature }),
-      { bug: 0, incident: 0, reopened: 0, feature: 0 },
-    ),
-  };
-  return (
-    <aside className="ut-map__total" aria-label="The whole product">
-      <Figure
-        size="l"
-        value={Math.round(share * 100)}
-        unit="%"
-        format={String}
-        caption={`of the ${fmtWhole(allHours)} hours worked across ${areas} areas went to fixes and slower features ${phrase}, ${fmtWhole(leak)} h in all`}
-        onOpen={() => onOpen({ title: `Lost across the product ${phrase}`, hours: leak, area: everything, kinds: ['bug', 'incident', 'reopened', 'feature'], note: basisWordTotals(map) })}
-        openLabel={`Open the issues behind ${fmtWhole(leak)} hours lost across the product`}
-      />
-    </aside>
-  );
-}
-
-function basisWordTotals(map: MapView): string {
-  const s = map.totals.hoursSource;
-  return s === 'logged' ? 'All from worklogs' : s === 'estimate' ? 'Estimated from time in progress, no worklogs' : 'Partly from worklogs, the rest estimated from time in progress';
-}
-
-/* Jira gives the page a frame of its own height (about 650 px on a 1280×720 laptop, no auto-resize): the section
-   gives up depth in a short frame so the headline, the whole section and the top of the selected area fit in it. */
-function useSeaHeight(): number {
-  const [h, setH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
-  useEffect(() => {
-    const on = () => setH(window.innerHeight);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
-  // never under 260: below that the deepest trench is too shallow to read as the subject
-  return Math.round(Math.min(400, Math.max(260, h - 380)));
-}
-
-const KIND_WORD: Record<LossKind, string> = { bug: 'bug', incident: 'incident', reopened: 'reopened', feature: 'slower feature' };
-
-/** "Payments lost 301 hours to fixes and slower features in the last 90 days": names what the hours are made of. */
-function Statement({ worst, phrase }: { worst: AreaResult | undefined; phrase: string }) {
-  if (!worst || worst.leak.hours <= 0)
-    return (
-      <h1 className="ut-display ut-map__statement" id="ut-map-statement">
-        No area lost hours to fixes or slower features {phrase}
-      </h1>
-    );
-  const u = unplannedHours(worst);
-  const f = featureTaxHours(worst);
-  const what = u > 0 && f > 0 ? 'fixes and slower features' : f > 0 ? 'slower features' : 'bugs, incidents and reopened work';
-  return (
-    <h1 className="ut-display ut-map__statement" id="ut-map-statement">
-      {worst.area.name} lost {fmtWhole(worst.leak.hours)} hours to {what} {phrase}
-    </h1>
-  );
-}
-
-function LeadSentence({ worst }: { worst: AreaResult | undefined }) {
-  if (!worst || worst.leak.hours <= 0) return <>The section below is calm: no bugs, incidents, reopened work or slower features cost hours in this period.</>;
-  const u = unplannedHours(worst);
-  const f = featureTaxHours(worst);
-  const t = worst.featureTax;
-  const tax = t.status === 'clear' && t.multiplier !== undefined ? `a typical feature there takes ${fmtX(t.multiplier)} as long as elsewhere in the product` : '';
-  if (u > 0 && f > 0)
-    return (
-      <>
-        {fmtWhole(u)} of them went to bugs, incidents and reopened work, and {fmtWhole(f)} to features that ran long: {tax}.
-      </>
-    );
-  if (f > 0) return <>All of them went to features that ran long: {tax}.</>;
-  if (t.status === 'clear' && t.multiplier !== undefined) return <>On top of that, {tax}.</>;
-  return <>Features there show no clear extra cost in this period.</>;
-}
-
-function AreaSheet({
-  a, kitArea, periodLabel, range, phrase, previousLabel, onReceipts,
-}: {
-  a: AreaResult; kitArea: Area; periodLabel: string; range: string; phrase: string; previousLabel: string; onReceipts: (r: ReceiptsRequest) => void;
-}) {
-  const s = useShell();
-  const u = unplannedHours(a);
-  const f = featureTaxHours(a);
-  const t = a.featureTax;
-  const noArea = a.area.id === NO_AREA_ID;
-  const open = (title: string, hours: number, kinds: LossKind[], note?: string) => () => onReceipts({ title, hours, area: kitArea, kinds, note });
-  const all: LossKind[] = ['bug', 'incident', 'reopened', 'feature'];
-  const where = noArea ? 'in issues with no area' : `in ${a.area.name}`;
-
-  const taxCaption =
-    t.status === 'clear' && t.multiplier !== undefined
-      ? `slower features: a typical feature here takes ${fmtX(t.multiplier)} as long as elsewhere, likely ${t.low?.toFixed(1)} to ${t.high?.toFixed(1)} times, from ${t.n} features`
-      : t.status === 'unclear' && t.multiplier !== undefined
-        ? `slower features: not counted, ${fmtX(t.multiplier)} over ${t.n} features is not clear yet (${t.low?.toFixed(1)} to ${t.high?.toFixed(1)} times)`
-        : `slower features: not counted, ${t.n === 0 ? 'no feature finished here' : `only ${t.n} finished feature${t.n === 1 ? '' : 's'}, too few to compare`}`;
-
-  return (
-    <article className="ut-sheet ut-map__area" aria-label={`${a.area.name}, ${periodLabel}`}>
-      <header className="ut-map__areahead">
-        <h2 className="ut-title">{a.area.name}</h2>
-        <span className="ut-small">{range}</span>
-      </header>
-      <div className="ut-map__areafigs">
-        <Figure
-          size="xl"
-          value={a.leak.hours}
-          format={fmtH}
-          caption={`lost ${phrase}`}
-          compare={kitArea.previousLostHours != null ? { value: kitArea.previousLostHours, label: previousLabel } : undefined}
-          loggedShare={a.leak.hours > 0 ? a.leak.loggedShare : undefined}
-          onOpen={open(`Lost ${where} ${phrase}`, a.leak.hours, all, basisWord(a.leak))}
-          openLabel={`Open the ${kitArea.issues.length} issues behind ${fmtH(a.leak.hours)} hours`}
-        />
-        <div className="ut-map__parts">
-          <Figure
-            size="l"
-            value={u}
-            format={fmtH}
-            caption="bugs, incidents and reopened work"
-            onOpen={open(`Bugs, incidents and reopened work ${where}`, u, ['bug', 'incident', 'reopened'], basisWord(a.unplanned.total))}
-            openLabel={`Open the issues behind ${fmtH(u)} hours of bugs, incidents and reopened work`}
-          />
-          <Figure
-            size="l"
-            value={f}
-            format={fmtH}
-            caption={taxCaption}
-            onOpen={f > 0 ? open(`Feature tax ${where}`, f, ['feature'], 'Each feature counts the hours it took beyond what a typical feature takes elsewhere in the product.') : undefined}
-            openLabel={`Open the features behind ${fmtH(f)} hours of feature tax`}
-          />
+  const sel = map.areas.find(a=>a.area.id===selected) ?? worst;
+  const chosen = kit.find(a=>a.id===sel?.area.id);
+  const [recovery,setRecovery] = useState(50);
+  if(!sel || !chosen) return <NoLeak map={map}/>;
+  const previousHours=chosen.previousLostHours;
+  const categories = [
+    {name:'Fixes',hours:unplannedHours(sel),kinds:['bug','incident','reopened'] as const,note:'Bugs, incidents and reopened work'},
+    {name:'Feature gap',hours:featureTaxHours(sel),kinds:['feature'] as const,note:sel.featureTax.status==='clear' ? fmtX(sel.featureTax.multiplier!)+' typical feature effort' : 'No clear excess above the median'}
+  ];
+  const sorted=[...kit].sort((a,b)=>b.lostHours-a.lostHours);
+  const difference=previousHours==null?null:chosen.lostHours-previousHours;
+  return <main className="ut-page ut-map" aria-labelledby="ut-map-statement">
+    <div className="ut-gutter">{jobNotice}</div>
+    <section className="ut-desk ut-gutter">
+      <div className="ut-survey">
+        <Bathymetry areas={kit} selected={sel.area.id} onPick={setSelected}/>
+        <div className="ut-overview">
+          <div className="ut-overview__title">
+            <h2>{sel.area.name}</h2>
+            <Button variant="secondary" onClick={()=>s.navigate(PATHS.area(sel.area.id) + '?recovery=' + recovery)}>Inspect {chosen.issues.length} {chosen.issues.length===1?'issue':'issues'}</Button>
+          </div>
+          <div className="ut-equation">
+            {categories.map(c=><button key={c.name} disabled={!c.hours} onClick={()=>setReceipts({area:chosen,title:c.name+' in '+sel.area.name,kinds:[...c.kinds],hours:c.hours,note:c.note})}>
+              <span>{c.name}</span><strong>{fmtH(c.hours)} <small>h</small></strong>
+              <small>{c.note}</small>
+            </button>)}
+            <button disabled={!chosen.lostHours} onClick={()=>setReceipts({area:chosen,title:sel.area.name+' '+periodPhrase(map.period),kinds:['bug','incident','reopened','feature'],hours:chosen.lostHours,note:basisWord(sel.leak)})}>
+              <span>Combined</span><strong>{fmtH(chosen.lostHours)} <small>h</small></strong>
+              <small>{difference===null?'No prior data':difference===0?'Unchanged':fmtH(Math.abs(difference))+' h '+(difference>0?'more':'less')+' than before'}</small>
+            </button>
+          </div>
+          <div className="ut-small" style={{marginTop:16}}>{basisWord(sel.leak) || 'No excess hours in this period'}. Feature gaps are estimates against the median elsewhere.</div>
         </div>
       </div>
-      <div className="ut-map__actions">
-        {noArea ? (
-          <p className="ut-small ut-map__noarea">These issues have no component, epic or area label, so they belong to no part of the product. Give them one and they join the area.</p>
-        ) : (
-          <Button variant="primary" onClick={() => s.navigate(PATHS.buildCase(a.area.id))}>
-            Build the case for {a.area.name}
-          </Button>
-        )}
-        <Button variant="secondary" onClick={() => s.navigate(PATHS.area(a.area.id))}>
-          See the {kitArea.issues.length} issues
-        </Button>
-      </div>
-    </article>
-  );
+      <Budget key={sel.area.id} area={sel} recovery={recovery} setRecovery={setRecovery}/>
+    </section>
+    <section className="ut-gutter ut-compare">
+      <div className="ut-overview__title"><h2>Compare areas</h2>
+      <button className="ut-reset" onClick={()=>setReceipts({title:'All product areas',hours:map.totals.leak,area:{...chosen,id:'all',name:'All areas',lostHours:map.totals.leak,issues:kit.flatMap(a=>a.issues.map(i=>({...i,status:a.name+'. '+i.status}))).sort((a,b)=>b.hours-a.hours),byKind:kit.reduce((a,b)=>({bug:a.bug+b.byKind.bug,incident:a.incident+b.byKind.incident,reopened:a.reopened+b.byKind.reopened,feature:a.feature+b.byKind.feature}),{bug:0,incident:0,reopened:0,feature:0})},kinds:['bug','incident','reopened','feature']})}>See all {fmtH(map.totals.leak)} h</button></div>
+      <div className="ut-lineup ut-label"><span>Area</span><span>Fixes and estimated gap</span><span>Total</span><span>Change vs {previousLabel}</span></div>
+      {sorted.map(a=>{
+        const change=a.previousLostHours==null?null:a.lostHours-a.previousLostHours;
+        const max=sorted[0]!.lostHours || 1;
+        return <button className="ut-lineup" key={a.id} aria-pressed={a.id===sel.area.id}
+          onClick={()=>{ setSelected(a.id);window.scrollTo({top:0}); }}>
+          <span>{a.name}</span>
+          <span className="ut-compare__bar"><i style={{width:(a.lostHours-a.byKind.feature)*100/max+'%'}}/><i style={{width:a.byKind.feature*100/max+'%'}}/></span>
+          <span>{fmtH(a.lostHours)} h</span>
+          <span>{change==null?'Unavailable':(change>0?'+':'')+fmtH(change)+' h'}</span>
+        </button>;
+      })}
+    </section>
+    {receipts && <ReceiptsSheet req={receipts} onClose={()=>setReceipts(null)} />}
+  </main>;
+}
+
+function Budget({area,recovery,setRecovery}:{area: AreaResult; recovery:number; setRecovery:(n:number)=>void}) {
+  const s=useShell();
+  const id=area.area.id;
+  const plan=useCall('previewCase',id===NO_AREA_ID?null:{dataset:s.dataset,period:s.period,areaId:id});
+  const p=plan.data;
+  if(!p?.paybackWeeks || !p.stories.length) return <aside className="ut-budget">
+    <h2 className="ut-title">{area.area.name}</h2>
+    {id===NO_AREA_ID?<p>Group issues by component, epic or label to compare them.</p>:
+      plan.status==='loading'?<p role="status">Comparing the other areas…</p>:
+        plan.status==='error'?<p>{plan.error.message}</p>:
+          <><h3 className="ut-heading">No clear case for a fix</h3>
+          <p>{p?.paybackWeeks?'No repeat fixes to turn into a rework plan.':'The comparison with other areas shows no measurable saving at the current workload.'}</p>
+          <p className="ut-small">Choose another area or check which issues contributed to this one.</p></>}
+    <Button variant="secondary" onClick={()=>s.navigate(PATHS.area(id))}>Review the evidence</Button>
+  </aside>;
+  const {budget,gap}=quarterBudget({plan:p,recovery});
+  const potential=p.savingsPerWeek.mid;
+  const cost=p.costHours;
+  const weekly=potential*recovery/100;
+  const cross=cost/weekly;
+  const height=Math.max(potential*13,cost*1.15,1);
+  const y=(v:number)=>150-v/height*122;
+  const x=12+Math.min(1,cross/13)*336;
+  const color=gap>=0?'var(--better)':'var(--worse)';
+  return <aside className="ut-budget">
+    <h2 className="ut-title">Will a fix pay off?</h2>
+    <div className="ut-budget__label">13 weeks after reworking {area.area.name}</div>
+    <div className="ut-budget__result" style={{color}} aria-live="polite">
+      <strong>{fmtH(Math.abs(gap))} <small>h</small></strong>
+      <span>{gap<0?'short':gap===0?'break-even':'ahead'}</span>
+    </div>
+    <div className="ut-budget__math">{fmtH(budget)} h back <span>−</span> {fmtH(cost)} h to fix</div>
+    <svg className="ut-return" viewBox="0 0 360 180" role="img" aria-label={'Cost is recovered in '+fmtH(cross)+' weeks at this rate'}>
+      <path d="M12 16 V150 H348" fill="none" stroke="var(--rule-strong)"/>
+      <path d={`M12 150 L348 ${y(potential*13)}`} stroke="var(--text-3)" strokeWidth="1.4" strokeDasharray="3 5"/>
+      {recovery<78 && cost<potential*13*.8 && <text x="348" y={y(potential*13)-9} textAnchor="end">Full gap · {fmtH(potential*13)} h</text>}
+      <path d={`M12 150 L348 ${y(budget)} V150 Z`} fill="var(--sea-2)" fillOpacity=".6"/>
+      <path d={`M12 ${y(cost)} H348`} stroke="var(--flare)" strokeDasharray="5 4" strokeWidth="2"/>
+      <path d={`M12 150 L348 ${y(budget)}`} stroke="var(--sea-6)" strokeWidth="3"/>
+      <circle cx="348" cy={y(budget)} r="5" fill="var(--sea-6)"/>
+      {cross<=13 && <><path d={`M${x} ${y(cost)} V150`} stroke="var(--text-3)" strokeDasharray="2 3"/><circle cx={x} cy={y(cost)} r="5.5" fill="var(--flare)" stroke="var(--inset)" strokeWidth="2"/></>}
+      <text x="18" y={y(cost)-9} fill="var(--flare)">Fix · {fmtH(cost)} h</text>
+      <text x="348" y={gap<0&&y(budget)-y(cost)<18&&y(budget)<125?y(budget)+17:y(budget)-10} textAnchor="end" fill="var(--sea-6)">Back · {fmtH(budget)} h</text>
+      <text x="12" y="173">Week 0</text><text x="348" y="173" textAnchor="end">Week 13</text>
+    </svg>
+    <div className="ut-forecast">
+      <label htmlFor="recovery">Potential time recovered <b>{recovery}%</b></label>
+      <input id="recovery" type="range" min="1" max="100" value={recovery} aria-valuetext={recovery+'%'} onChange={e=>setRecovery(Number(e.target.value))}/>
+      <p>At this rate, the fix would break even in <b>{fmtH(cross)} weeks.</b></p>
+      <p className="ut-small">Matching the typical area could free {fmtH(potential)} h/week. This scenario assumes {fmtH(weekly)} h/week.</p>
+    </div>
+    <Button variant="primary" wide onClick={()=>s.navigate(PATHS.buildCase(id)+'?recovery='+recovery)}>Build the case</Button>
+    <p className="ut-small">Preview {p.stories.length} {p.stories.length===1?'story':'stories'} and edit the estimates before writing to Jira.</p>
+  </aside>;
 }

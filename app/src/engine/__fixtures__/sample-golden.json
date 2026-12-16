@@ -190,8 +190,8 @@
           "allHours": 80.3,
           "leakShare": 0,
           "issueCount": 3,
-          "hoursSource": "logged",
-          "loggedShare": 1,
+          "hoursSource": "mixed",
+          "loggedShare": 0.551,
           "receipts": 0,
           "weeklyLeak": [
             0,
@@ -295,7 +295,7 @@
           ]
         }
       ],
-      "fullHash": "825b7b6089f65b8c"
+      "fullHash": "3b17cfac85969cc0"
     },
     "last-90d": {
       "label": "Last 90 days",
@@ -712,7 +712,7 @@
           ]
         }
       ],
-      "fullHash": "0eb9719e99203c12"
+      "fullHash": "f2e824702b50ca8c"
     },
     "last-180d": {
       "label": "Last 180 days",
@@ -1259,7 +1259,7 @@
           ]
         }
       ],
-      "fullHash": "805ee542621926a6"
+      "fullHash": "cfbe7ef9a84fa655"
     },
     "q:2026-Q3": {
       "label": "Q3 2026",
@@ -1676,7 +1676,7 @@
           ]
         }
       ],
-      "fullHash": "0e729badcb74b081"
+      "fullHash": "fb994264cbdd0630"
     },
     "q:2026-Q2": {
       "label": "Q2 2026",
@@ -2093,7 +2093,7 @@
           ]
         }
       ],
-      "fullHash": "001d914fa0c376d3"
+      "fullHash": "8b1469bf0edcd243"
     },
     "q:2026-Q1": {
       "label": "Q1 2026",
@@ -2469,7 +2469,7 @@
           ]
         }
       ],
-      "fullHash": "dab367bdb7a38589"
+      "fullHash": "f741882b779a0bb7"
     },
     "q:2025-Q4": {
       "label": "Q4 2025",
@@ -2824,8 +2824,8 @@
           "allHours": 19.3,
           "leakShare": 0,
           "issueCount": 1,
-          "hoursSource": "logged",
-          "loggedShare": 1,
+          "hoursSource": "estimate",
+          "loggedShare": 0,
           "receipts": 0,
           "weeklyLeak": [
             0,
@@ -2845,7 +2845,7 @@
           ]
         }
       ],
-      "fullHash": "a47f71fdeee2a009"
+      "fullHash": "e74b7718ebfe24f4"
     }
   },
   "plan": {
@@ -2958,8 +2958,8 @@
       "realisedSavingsHours": 15.5,
       "actualCostHours": 170.5,
       "paybackProgress": 0.09,
-      "state": "paid_off",
-      "sentence": "After the rework, leak in Checkout fell by 67% (likely, p = 0.04): 4% of hours leaked, against 11% before. The fall correlates with the rework. Saved so far: 15.5 h, 9% of its cost."
+      "state": "not_clear",
+      "sentence": "Leak in Checkout fell by 67% (p = 0.04). Payback is still unconfirmed. Saved so far: 15.5 h, 9% of its cost. Another 155 h would cover its cost of 170.5 h."
     },
     {
       "caseId": "sample-case-2",
