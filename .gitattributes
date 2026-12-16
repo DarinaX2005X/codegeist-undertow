@@ -21,3 +21,4 @@
 *.pdf binary
 *.pptx binary
 *.zip binary
+app/src/sample/tidepool.json text eol=lf
