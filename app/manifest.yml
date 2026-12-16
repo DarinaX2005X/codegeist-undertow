@@ -1,8 +1,10 @@
-# Undertow · Jira required, Confluence optional. See app.rovo below for MCP metadata.
+# Undertow В· Jira required, Confluence optional. See app.rovo below for MCP metadata.
 modules:
   jira:globalPage:
     - key: undertow
       title: Undertow
+      icon: resource:agent-prompt;app-icon.svg
+      layout: blank
       resource: main
       resolver:
         function: ui
@@ -25,6 +27,7 @@ modules:
   rovo:agent:
     - key: undertow-agent
       name: Undertow
+      icon: resource:agent-prompt;app-icon.svg
       description: Shows where engineering time leaks to technical debt, in hours
         traced to Jira issues, and builds the case for rework.
       prompt: resource:agent-prompt;agent.txt
