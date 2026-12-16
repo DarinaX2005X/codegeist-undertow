@@ -45,7 +45,7 @@ function axis(max: number) {
 
 interface SurveyProps {
   area: Area;
-  onOpen: (kind: LossKind, name: string) => void;
+  onOpen: (kind: LossKind, name: string, key?: string) => void;
 }
 
 export function AreaTrench({ area, onOpen }: SurveyProps) {
@@ -73,11 +73,14 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
     return { kind, hours, depth, issues, outline, terrain, seams, ...label };
   }), [area, limit]);
   const [index, setIndex] = useState(() => sections.findIndex(v => v.hours === Math.max(...sections.map(k => k.hours))));
+  const [trace, setTrace] = useState<number|null>(null);
   const chosen = sections[index]!;
   const share = chosen.hours / area.lostHours * 100;
   const pct = share > 0 && share < 1 ? '<1' : share < 100 && share > 99 ? '>99' : String(Math.round(share));
   const n = chosen.issues.length;
   const top = chosen.issues.slice(0, 3);
+  const offset = trace===null ? 0 : top.slice(0,trace).reduce((total,row)=>total+row.hours,0);
+  const traced = trace===null ? undefined : top[trace];
   return (
     <section className="ut-cross" aria-label="Combined hours by category">
       <div className="ut-cross__plot">
@@ -90,7 +93,8 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
                 <stop offset="1" stopColor="var(--sea-5)" />
               </linearGradient>
               <linearGradient id={id + 'hot'} x1="0" x2="0" y1="0" y2="1">
-                <stop stopColor="var(--sea-3)" />
+                <stop stopColor="var(--sea-1)" />
+                <stop offset=".6" stopColor="var(--sea-4)" />
                 <stop offset="1" stopColor="var(--sea-6)" />
               </linearGradient>
               <linearGradient id={id + 'earth'} x1="0" x2="0" y1="0" y2="1">
@@ -105,6 +109,7 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
                 <path fill="none" stroke="var(--land-edge)" strokeWidth=".8" opacity=".47" d={v.terrain} />
                 <path fill={`url(#${id}${i === index ? 'hot' : ''})`} d={v.outline + 'Z'} />
                 <g clipPath={`url(#${id}${i})`}>
+                  {i===index && traced && <rect x={i*width} y={height*offset/limit} width={width} height={Math.max(1,height*traced.hours/limit)} fill="var(--flare)" opacity=".95" />}
                   {v.seams.map(({y, estimated}) => <path key={y} d={`M${width * i} ${y}h200`} stroke="var(--field)" strokeWidth="1" opacity=".52" strokeDasharray={estimated ? '4 3' : undefined} />)}
                   {i === index && <path fill="var(--sea-6)" opacity=".3" d={`M${width * i + 100} 0l-45 ${v.depth}h90Z`} />}
                 </g>
@@ -122,7 +127,7 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
         <div className="ut-cross__targets">
           {sections.map(({ kind, Icon, name, short, hours }, i) => (
             <button key={kind} type="button" aria-label={`${name}, ${fmtH(hours)} hours`}
-              aria-pressed={i === index} aria-controls={id + 'details'} onClick={() => setIndex(i)}>
+              aria-pressed={i === index} aria-controls={id + 'details'} onClick={() => {setIndex(i);setTrace(null);}}>
               <span className="ut-cross__name"><Icon size={16} /><span>{name}</span><span>{short}</span></span>
               <span className="ut-cross__amount">{fmtH(hours)} <span>h</span></span>
             </button>
@@ -133,18 +138,20 @@ export function AreaTrench({ area, onOpen }: SurveyProps) {
         <header>
           <h2 className="ut-heading">{chosen.name}</h2>
           <span className="ut-fig-l">{pct}%</span>
-          <p className="ut-small">{n} {n === 1 ? 'issue' : 'issues'}</p>
+          <p className="ut-small">{n} {n === 1 ? 'issue' : 'issues'} in {area.name}</p>
         </header>
         {n > 0 ? (
           <>
             <ol key={chosen.kind} className="ut-cross__issues">
-              {top.map(row => <li key={row.key}>
+              {top.map((row,k) => <li key={row.key} data-active={trace===k||undefined} onPointerEnter={()=>setTrace(k)} onPointerLeave={()=>setTrace(null)}>
+                <button type="button" className="ut-issue-trace" aria-label={'Inspect '+row.key}
+                 onFocus={()=>setTrace(k)} onBlur={()=>setTrace(null)} onClick={()=>onOpen(chosen.kind,chosen.name,row.key)}/>
                 <IssueKey k={row.key} {...s.issueLink(row.key)} />
                 <span className="ut-fig-s">{fmtH(row.hours)} h{row.basis === 'estimated' && <span className="ut-small"> est.</span>}</span>
                 <span title={row.summary}>{row.summary}</span>
               </li>)}
             </ol>
-            {chosen.kind === 'feature' && <p className="ut-small">Estimated time above the median elsewhere.</p>}
+            {chosen.kind === 'feature' && <p className="ut-small">Estimated hours above typical feature effort.</p>}
             <Button variant="secondary" onClick={() => onOpen(chosen.kind, chosen.name)}>
               {n > top.length ? 'View all ' + n + ' issues' : 'View issue details'}
             </Button>

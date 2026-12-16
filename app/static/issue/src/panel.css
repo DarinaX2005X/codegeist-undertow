@@ -1,3 +1,4 @@
+html,body {margin:0;background:var(--field);}
 /* The issue panel. Composition only: every value is a kit token. Jira gives the column about 320 to 400 px. */
 .ut-issue { padding: var(--s-4); }
 .ut-issue__stack { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
@@ -44,3 +45,24 @@
 .ut-issue__stack {gap:12px;}
 .ut-issue__actions .ut-btn {height:44px;}
 .ut-issue__actions .ut-link {align-self:center;}
+
+.ut-issue {overflow-wrap:anywhere;}
+.ut-issue__lead .ut-figure__num .ut-figure__unit {font-size:.51em;color:inherit;}
+.ut-issue__lead .ut-figure__caption {font:550 16px/1.36 var(--font);}
+.ut-issue__lead .ut-figure__basis {max-width:none;}
+.ut-issue__strip {background:var(--inset);height:110px;cursor:crosshair;touch-action:pan-y;}
+.ut-issue__strip .ut-check__week {background:linear-gradient(180deg,var(--sea-2),var(--sea-4));animation:none;}
+.ut-issue__strip .ut-check__week[data-picked] {background:linear-gradient(180deg,var(--sea-3),var(--sea-6));}
+.ut-issue__strip .ut-check__week[data-partial][data-picked] {background:repeating-linear-gradient(135deg,var(--sea-5) 0 3px,var(--sea-3) 3px 6px);}
+.ut-issue__point {position:absolute;translate:-50% -50%;width:10px;height:10px;border-radius:50%;background:var(--flare);z-index:2;box-shadow:0 0 0 2px var(--inset),0 0 0 3px var(--flare);}
+.ut-issue__peak {z-index:3;translate:-50% 9px;background:var(--inset);padding-inline:3px;}
+.ut-issue__strip .ut-check__avg {opacity:.65;}
+.ut-issue__strip:focus-visible {outline-offset:-2px;border-radius:0;}
+.ut-issue__why > summary {font:550 14px/1.3 var(--font);}
+.ut-issue__why>p {font:var(--t-small);}
+.ut-issue__band {background:none;padding:10px 0 0;border-top:1px solid var(--rule);border-radius:0;}
+.ut-issue__band h3 {font:var(--t-heading);}
+.ut-issue__band .ut-fig-s {font:var(--t-label);color:var(--text-2);}
+.ut-issue__list li {padding:8px 0;}
+.ut-issue__list .ut-issue__sum {font:var(--t-body);line-height:1.32;}
+.ut-issue__actions .ut-btn {height:auto;min-height:44px;white-space:normal;line-height:1.3;}

@@ -428,3 +428,26 @@
 .ut-case__water, .ut-case__line { transition: transform var(--d-sink) var(--ease-settle); }
 .ut-case[data-state='done'] .ut-case__water, .ut-case[data-state='done'] .ut-case__line,
 .ut-case[data-state='partial'] .ut-case__water, .ut-case[data-state='partial'] .ut-case__line { transform: translateY(64px); }
+
+/* The same hinged chevron opens calculations, evidence and setup. */
+.ut-root summary {list-style:none;display:flex;align-items:center;gap:12px;min-height:40px;cursor:pointer;transition:color var(--d-hover);}
+.ut-root summary::-webkit-details-marker {display:none;}
+.ut-root summary::before {content:'';box-sizing:border-box;width:8px;height:8px;flex:none;border-right:1.7px solid currentColor;border-bottom:1.7px solid currentColor;transform:rotate(-45deg);transition:transform var(--d-pop) var(--ease-settle);margin-inline:2px;}
+.ut-root details[open]>summary::before {transform:translateY(-2px) rotate(45deg);color:var(--sea-6);}
+.ut-root details[open]>summary,.ut-root summary:hover {color:var(--sea-6);}
+.ut-root .ut-menu {max-height:min(420px,54dvh);overflow:auto;border-color:var(--rule-strong);background:var(--sheet);padding:6px;}
+.ut-root .ut-menu__row {min-height:46px;font:var(--t-body);padding-block:6px;transition:background var(--d-hover);}
+.ut-root .ut-menu__mark,.ut-root .ut-menu__row[aria-selected=true] .ut-menu__label {color:var(--sea-6);}
+.ut-root .ut-menu__row[data-active] {background:var(--sea-1);}
+.ut-root .ut-menu__row[aria-selected=true]:not([data-active]) {background:var(--inset);}
+.ut-root .ut-menu__label,.ut-root .ut-menu__note {overflow-wrap:anywhere;}
+.ut-root .ut-menu:focus-visible {outline:0;}
+.ut-root .ut-chip[data-open] {border-color:var(--sea-6);}
+.ut-root .ut-seg__opt[aria-checked=true] {color:var(--sea-6);}
+.ut-root .ut-seg__thumb {background:var(--sea-1);}
+.ut-root .ut-field__input {font-style:normal;}
+.ut-root * {scrollbar-color:var(--rule-strong) var(--inset);scrollbar-width:thin;}
+.ut-root ::selection {background:var(--sea-2);color:var(--text);}
+@media (prefers-reduced-motion:reduce) {
+ .ut-root *,.ut-root *::after,.ut-root *::before {transition-duration:0s!important;animation-duration:0s!important;}
+}

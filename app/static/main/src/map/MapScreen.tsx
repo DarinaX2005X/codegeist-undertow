@@ -1,6 +1,6 @@
 // One map of measured areas alongside a quarterly break-even forecast.
 import { useMemo, useState } from 'react';
-import { Button } from '@kit';
+import { Button, IconClose } from '@kit';
 
 import type { AreaResult, MapResult } from '@engine-types';
 import type { MapView } from '@contract';
@@ -17,7 +17,7 @@ import { JobNotice, useJob } from './job';
 import { MapStateScreen } from './MapStates';
 import { NoLeak } from './NoLeak';
 import { Bathymetry } from './Bathymetry';
-import { quarterBudget, recoveryFrom } from '../cases/Quarter';
+import { quarterBudget, recoveryFrom, RecoveryDial } from '../cases/Quarter';
 import './map.css';
 
 export function MapScreen() {
@@ -63,6 +63,12 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
     [ordered, previous],
   );
   const worst = useMemo(() => [...map.areas].filter((a) => a.area.id !== NO_AREA_ID).sort((x, y) => y.leak.hours - x.leak.hours)[0] ?? ordered[0], [map, ordered]);
+  const [compare, setCompare] = useState(false);
+  const closeComparison = ()=>{
+    setCompare(false);
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.ut-rank')?.focus({preventScroll:true}));
+  };
+  const [rank, setRank] = useState<'hours'|'change'>('hours');
   const [selected, setSelected] = useState<string | undefined>(s.query.get('area') ?? undefined);
 
   const [receipts, setReceipts] = useState<ReceiptsRequest | null>(null);
@@ -77,19 +83,47 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
     {name:'Fixes',hours:unplannedHours(sel),kinds:['bug','incident','reopened'] as const,note:'Bugs, incidents and reopened work'},
     {name:'Feature gap',hours:featureTaxHours(sel),kinds:['feature'] as const,note:sel.featureTax.status==='clear' ? fmtX(sel.featureTax.multiplier!)+' typical feature effort' : 'No clear excess above the median'}
   ];
-  const sorted=[...kit].sort((a,b)=>b.lostHours-a.lostHours);
+  const sorted=[...kit].sort((a,b)=> rank==='change' ?
+    b.lostHours-(b.previousLostHours??b.lostHours) - (a.lostHours-(a.previousLostHours??a.lostHours)) : b.lostHours-a.lostHours);
+  const largest=Math.max(.1,...kit.map(a=>a.lostHours));
   const difference=previousHours==null?null:chosen.lostHours-previousHours;
   return <main className="ut-page ut-map" aria-labelledby="ut-map-statement">
     <div className="ut-gutter">{jobNotice}</div>
     <section className="ut-desk">
       <Budget key={sel.area.id} area={sel} recovery={recovery} setRecovery={setRecovery} count={chosen.issues.length}/>
-      <div className="ut-survey">
-        <Bathymetry areas={kit} selected={sel.area.id} onPick={setSelected}/>
+      <div className="ut-survey" hidden={compare}>
+        <Bathymetry areas={kit} selected={sel.area.id} onPick={setSelected} onCompare={()=>setCompare(true)}/>
       </div>
+      {compare && <section className="ut-ranking" aria-label="Compare areas" onKeyDown={e=>{if(e.key==='Escape') closeComparison()}}>
+        <div className="ut-overview__title">
+          <h2>Compare areas</h2>
+          <button type="button" className="ut-iconbtn" aria-label="Back to map" autoFocus onClick={closeComparison}><IconClose/></button>
+        </div>
+        <div className="ut-rank-controls">
+          <div role="group" aria-label="Rank by">
+            <button aria-pressed={rank==='hours'} onClick={()=>setRank('hours')}>Most rework</button>
+            <button aria-pressed={rank==='change'} disabled={previous==null} onClick={()=>setRank('change')}>Biggest increase</button>
+          </div>
+      <button className="ut-reset" onClick={()=>setReceipts({title:'All product areas',hours:map.totals.leak,area:{...chosen,id:'all',name:'All areas',lostHours:map.totals.leak,issues:kit.flatMap(a=>a.issues.map(i=>({...i,status:a.name+'. '+i.status}))).sort((a,b)=>b.hours-a.hours),byKind:kit.reduce((a,b)=>({bug:a.bug+b.byKind.bug,incident:a.incident+b.byKind.incident,reopened:a.reopened+b.byKind.reopened,feature:a.feature+b.byKind.feature}),{bug:0,incident:0,reopened:0,feature:0})},kinds:['bug','incident','reopened','feature']})}>See all {fmtH(map.totals.leak)} h</button></div>
+      <div className="ut-lineup ut-label"><span>Area</span><span>Fixes + est. gap</span><span>Total</span><span>vs {previousLabel}</span></div>
+      <div className="ut-ranklist">
+      {sorted.map(a=>{
+        const change=a.previousLostHours==null?null:a.lostHours-a.previousLostHours;
+        const max=largest;
+        return <button className="ut-lineup" key={a.id} aria-pressed={a.id===sel.area.id}
+          onClick={()=>{ setSelected(a.id);if(window.matchMedia("(max-width:850px)").matches) closeComparison(); }}>
+          <span>{a.name}</span>
+          <span className="ut-compare__bar"><i style={{width:(a.lostHours-a.byKind.feature)*100/max+'%'}}/><i style={{width:a.byKind.feature*100/max+'%'}}/></span>
+          <span>{fmtH(a.lostHours)} h</span>
+          <span data-delta={change==null?0:Math.sign(change)}>{change==null?'Unavailable':(change>0?'+':'')+fmtH(change)+' h'}</span>
+        </button>;
+      })}
+      </div>
+      </section>}
     </section>
     <div className="ut-gutter ut-sources">
       <details>
-        <summary>{chosen.name} hours</summary>
+        <summary>How {chosen.name} hours add up</summary>
         <div className="ut-overview">
           <div className="ut-overview__title">
             <h2>{sel.area.name}</h2>
@@ -107,23 +141,6 @@ function MapView({ map, previous, previousLabel, jobNotice }: { map: MapView; pr
           </div>
           <div className="ut-small" style={{marginTop:16}}>{basisWord(sel.leak) || 'No excess hours in this period'}. Feature gaps are estimates against the median elsewhere.</div>
         </div>
-      </details>
-      <details>
-        <summary>Compare areas</summary>
-      <div className="ut-overview__title"><h2>All areas</h2>
-      <button className="ut-reset" onClick={()=>setReceipts({title:'All product areas',hours:map.totals.leak,area:{...chosen,id:'all',name:'All areas',lostHours:map.totals.leak,issues:kit.flatMap(a=>a.issues.map(i=>({...i,status:a.name+'. '+i.status}))).sort((a,b)=>b.hours-a.hours),byKind:kit.reduce((a,b)=>({bug:a.bug+b.byKind.bug,incident:a.incident+b.byKind.incident,reopened:a.reopened+b.byKind.reopened,feature:a.feature+b.byKind.feature}),{bug:0,incident:0,reopened:0,feature:0})},kinds:['bug','incident','reopened','feature']})}>See all {fmtH(map.totals.leak)} h</button></div>
-      <div className="ut-lineup ut-label"><span>Area</span><span>Fixes and estimated gap</span><span>Total</span><span>Change vs {previousLabel}</span></div>
-      {sorted.map(a=>{
-        const change=a.previousLostHours==null?null:a.lostHours-a.previousLostHours;
-        const max=sorted[0]!.lostHours || 1;
-        return <button className="ut-lineup" key={a.id} aria-pressed={a.id===sel.area.id}
-          onClick={()=>{ setSelected(a.id);window.scrollTo({top:0}); }}>
-          <span>{a.name}</span>
-          <span className="ut-compare__bar"><i style={{width:(a.lostHours-a.byKind.feature)*100/max+'%'}}/><i style={{width:a.byKind.feature*100/max+'%'}}/></span>
-          <span>{fmtH(a.lostHours)} h</span>
-          <span>{change==null?'Unavailable':(change>0?'+':'')+fmtH(change)+' h'}</span>
-        </button>;
-      })}
       </details>
     </div>
     {receipts && <ReceiptsSheet req={receipts} onClose={()=>setReceipts(null)} />}
@@ -150,7 +167,7 @@ function Budget({area,recovery,setRecovery,count}:{area: AreaResult; count:numbe
   const cost=p.costHours;
   const weekly=potential*recovery/100;
   const cross=cost/weekly;
-  const parity=cost/(potential*13)*100;
+
   return <aside className="ut-budget">
     <h1 id="ut-map-statement">Will fixing {area.area.name} pay off?</h1>
     <div className="ut-budget__result" data-short={gap<0} aria-live="polite" aria-atomic="true">
@@ -159,16 +176,11 @@ function Budget({area,recovery,setRecovery,count}:{area: AreaResult; count:numbe
     </div>
     <p className="ut-budget__math">{fmtH(budget)} h back in 13 weeks <span>−</span> {fmtH(cost)} h to fix</p>
     <div className="ut-forecast">
-      <label htmlFor="recovery">Expected recovery <b>{recovery}%</b></label>
-      <div className="ut-depth-range">
-        <input id="recovery" type="range" min="1" max="100" value={recovery} aria-valuetext={recovery+'%'}
-          style={{backgroundSize:(recovery-1)/99*100+'% 6px'}} onChange={e=>setRecovery(Number(e.target.value))}/>
-        {parity<=100 && <i style={{left:'calc(11px + (100% - 22px) * '+Math.max(0,(parity-1)/99)+')'}} aria-hidden/>}
-      </div>
+      <RecoveryDial plan={p} recovery={recovery} setRecovery={setRecovery} id="recovery" />
       <details className="ut-how">
         <summary>Break-even in {cross<.1?'<0.1':fmtH(cross)} weeks</summary>
-        <p>Matching other areas’ median share of rework could save {fmtH(potential)} h/week. At {recovery}% you’d save about {fmtH(weekly)} h/week.</p>
-        <p>{parity>100?'Even full recovery would take more than 13 weeks.':'To cover the cost in 13 weeks, recover at least '+Math.ceil(parity)+'%.'}</p>
+        <p>Matching the typical rework share elsewhere could save {fmtH(potential)} h/week. At {recovery}% you’d save about {fmtH(weekly)} h/week.</p>
+
       </details>
     </div>
     <div className="ut-budget__actions">

@@ -79,7 +79,7 @@ function Problem({ error, host, retry }: { error: { code: string; message: strin
       return (
         <div className="ut-issue__stack">
           <Notice icon={<IconInfo size={20} />} title="Undertow has not read your Jira yet">
-            The first read takes a few minutes. When it is done, this panel shows what the area of an issue has cost.
+            Sync your projects to see past fixes and their cost here.
           </Notice>
           {openBtn}
         </div>
@@ -117,7 +117,7 @@ function NoArea({ host }: { host: Host }) {
   return (
     <div className="ut-issue__stack">
       <Notice icon={<IconInfo size={20} />} title="No numbers for this issue yet">
-        Undertow has not placed it in a product area. Its project may be outside the ones Undertow reads, it may have no component, or the first read of your Jira may still be running.
+        Check the project and grouping settings, or wait for the first sync to finish.
       </Notice>
       <TextLink href={open} onClick={open ? () => goTo(open) : undefined}>
         Choose how areas are defined
@@ -146,7 +146,7 @@ function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host 
           size="l"
           value={a.leak.hours}
           format={hours}
-          caption={`${excess > 0 ? "Fixes + estimated feature gap" : "Fixes"} in ${name} ${when}`}
+          caption={`${excess > 0 ? "Fixes and estimated feature delays" : "Fixes"} in ${name} ${when}`}
           loggedShare={a.leak.loggedShare}
         />
       </section>
@@ -154,7 +154,7 @@ function Costly({ view, a, host }: { view: PanelView; a: AreaResult; host: Host 
       <WeekStrip weeks={a.weekly} areaName={name} now={import.meta.env.DEV ? Date.parse(EXAMPLE_AS_OF) : undefined} />
 
       <details className="ut-issue__why">
-        <summary>How the hours compare</summary>
+        <summary>Compare with other areas</summary>
         {view.rank > 0 && (
           <p className="ut-label ut-issue__rank">
             {view.rank === 1 ? 'The costliest' : `The ${ordinal(view.rank)} costliest`}
@@ -200,10 +200,10 @@ function Similar({ similar, area, issueKey }: { similar: Receipt[]; area: string
         <h3 className="ut-label" id="ut-sim">
           Similar past bugs
         </h3>
-        {similar.length > 1 && total > 0 && <span className="ut-fig-s">{hours(total)} h together</span>}
+        {similar.length > 1 && total > 0 && <span className="ut-fig-s">{hours(total)} h total</span>}
       </header>
       {similar.length === 0 ? (
-        <p className="ut-small ut-issue__none">No past bug in {area} reads like this one.</p>
+        <p className="ut-small ut-issue__none">No similar past bugs in {area}.</p>
       ) : (
         <>
           <ol className="ut-issue__list">
@@ -242,7 +242,7 @@ function Hours({ r }: { r: Receipt }): ReactNode {
 function Words({ reason }: { reason: string }) {
   const w = similarWords(reason).words;
   if (!w.length) return null;
-  return <span className="ut-issue__words">same words: {w.join(', ')}</span>;
+  return <span className="ut-issue__words">matches {w.join(', ')}</span>;
 }
 
 /* ---------- a typical area: nothing to warn about, said once ---------- */
@@ -256,8 +256,8 @@ function Typical({ view, a, host }: { view: PanelView; a: AreaResult; host: Host
         <Figure size="m" value={a.leak.hours} format={hours} caption={`Fixes and estimated feature gap in ${name} ${periodPhrase(view, a)}`} loggedShare={a.leak.hours > 0 ? a.leak.loggedShare : undefined} />
       </section>
       <p className="ut-body">
-        That is {pct(a.leakShare)} of the hours worked there
-        {typical !== undefined && typical > 0 ? `; the typical area loses ${pct(typical)}` : ''}. Nothing here stands out.
+        Rework accounts for {pct(a.leakShare)} of time here
+        {typical !== undefined && typical > 0 ? ` versus ${pct(typical)} in a typical area` : ''}.
       </p>
       <TextLink href={link} onClick={link ? () => goTo(link) : undefined}>
         Open {name} in Undertow

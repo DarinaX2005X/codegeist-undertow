@@ -105,8 +105,15 @@ export function PeriodPicker({ options, value, onChange, defaultOpen = false }: 
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
   useLayoutEffect(() => {
-    if (open && !defaultOpen) list.current?.focus();
+    if(open && !defaultOpen){
+      setActive(Math.max(0, options.findIndex(o=>o.id===value)));
+      list.current?.focus({preventScroll:true});
+    }
   }, [open, defaultOpen]);
+
+  useLayoutEffect(()=>{
+    if(open && !defaultOpen) list.current?.children[active]?.scrollIntoView({block:'nearest'});
+  },[active,open,defaultOpen]);
 
   const choose = (i: number) => {
     onChange(options[i].id);
@@ -114,6 +121,9 @@ export function PeriodPicker({ options, value, onChange, defaultOpen = false }: 
     (root.current?.querySelector('.ut-chip') as HTMLElement | null)?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Tab') setOpen(false);
+    if (e.key === 'Home') {e.preventDefault(); setActive(0);}
+    if (e.key === 'End') {e.preventDefault(); setActive(options.length-1);}
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)); }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }

@@ -1,6 +1,6 @@
 // Receipts: the issues one number is counted from, on a sheet slid over the chart. Opened by every number on the map
 // and the area. The sum of the rows is shown at the foot and is the number that was opened.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, IconClose, IconInfo, IssueKey, Receipts } from '@kit';
 import type { Area, IssueKeyLink, LossKind } from '@kit';
@@ -11,6 +11,7 @@ import { PATHS, useShell } from '../shell/context';
 export interface ReceiptsRequest {
   /** what the number measures, e.g. "Lost in Payments in the last 90 days" */
   title: string;
+  key?: string;
   /** the number itself, as shown where it was opened */
   hours: number;
   area: Area;
@@ -59,11 +60,17 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
     };
   }, []);
 
-  const rows = req.plain
-    ? req.plain.map((r) => ({ key: r.issueKey, hours: r.contribution }))
-    : req.area.issues.filter((i) => req.kinds.includes(i.kind));
+  const [query, setQuery] = useState(req.key??'');
+  const search=useRef<HTMLInputElement>(null);
+  const needle=query.trim().toLocaleLowerCase();
+  const matches=(...text:string[])=>!needle||(query===req.key ? text[0]===req.key : text.join(' ').toLocaleLowerCase().includes(needle));
+  const plain=req.plain?.filter(r=>matches(r.issueKey,r.summary,r.reason));
+  const issues=req.area.issues.filter(i=>req.kinds.includes(i.kind)&&matches(i.key,i.summary,i.status,i.basis));
+  const byKind={bug:0,incident:0,reopened:0,feature:0};
+  for(const issue of issues) byKind[issue.kind]=r1(byKind[issue.kind]+issue.hours);
+  const rows = plain ? plain.map(r=>({key:r.issueKey,hours:r.contribution})) : issues;
   const sum = r1(rows.reduce((t, i) => t + i.hours, 0));
-  const view: Area = { ...req.area, issues: req.area.issues.filter((i) => req.kinds.includes(i.kind)) };
+  const view: Area = { ...req.area, issues, byKind:needle?byKind:req.area.byKind };
   const bundled = s.dataset === 'sample' && s.overview.datasets.sample.source === 'bundled';
 
   return (
@@ -74,7 +81,7 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
             e.stopPropagation();
             onClose();
           } else if (e.key === 'Tab') {
-            const targets = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, a[href], [tabindex="0"]');
+            const targets = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, input:enabled, a[href], [tabindex="0"]');
             const first = targets[0];
             const last = targets[targets.length - 1];
             if (e.shiftKey && (document.activeElement === first || document.activeElement === e.currentTarget)) {
@@ -99,17 +106,21 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
             <IconClose size={18} />
           </button>
         </header>
+        <div className="ut-find">
+          <input ref={search} type="text" aria-label="Find an issue" placeholder="Find a key or summary" value={query} onChange={e=>setQuery(e.target.value)}/>
+          {query && <button aria-label="Clear search" className="ut-iconbtn" onClick={()=>{setQuery('');search.current?.focus();}}><IconClose size={16}/></button>}
+        </div>
         <div className="ut-rs__body" tabIndex={0} role="region" aria-label="Issues">
-          {req.plain && rows.length ? (
-            <PlainRows rows={req.plain} keyLink={s.issueLink} />
+          {plain && rows.length ? (
+            <PlainRows rows={plain} keyLink={s.issueLink} />
           ) : rows.length ? (
             <Receipts area={view} kinds={req.kinds} keyLink={s.issueLink} />
           ) : (
-            <p className="ut-body ut-quiet">No issue adds hours to this number in this period.</p>
+            <p className="ut-body ut-quiet">{needle?'No matching issues. Try another key or word.':'No issues added hours in this period.'}</p>
           )}
         </div>
         <footer className="ut-rs__foot">
-          <p className="ut-label">
+          <p className="ut-label" aria-live="polite">
             {rows.length} {rows.length === 1 ? 'issue adds' : 'issues add'} up to{' '}
             <span className="ut-fig-m">
               {fmtH(sum)}
@@ -120,11 +131,11 @@ export function ReceiptsSheet({ req, onClose }: { req: ReceiptsRequest; onClose:
             <div className="ut-rs__sample">
               <IconInfo size={18} />
               <p className="ut-small">
-                These issues belong to the sample and live inside Undertow. Put the sample into your Jira and each key opens the real issue.
+                Sample keys open in Jira after import.
               </p>
               {s.has(PATHS.start) && (
                 <Button variant="quiet" onClick={() => s.navigate(PATHS.start)}>
-                  Put the sample into my Jira
+                  Review import options
                 </Button>
               )}
             </div>

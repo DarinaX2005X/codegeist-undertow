@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button, IconAlert, IconInfo, Logo, Notice, TextLink, Figure } from '@kit';
 import type { ApiResponse } from '@contract';
 import type { ReworkCase } from '@engine-types';
-import { buildProblem, day, dayYear, hours, splitSentence, verdictHeadline, windowEnd } from '../../../src/issue';
+import { buildProblem, day, dayYear, hours, pct, splitSentence, verdictHeadline, windowEnd } from '../../../src/issue';
 import { getCase } from './client';
 import { open, readHost } from './host';
 import type { Host } from './host';
@@ -38,7 +38,7 @@ export function App() {
 
   return (
     <article className="ut-macro ut-sheet">
-      {load.status === 'loading' || !host ? <Reading /> : load.res === null ? <Inert title="This block has no case" text="It was placed without a case. Undertow places it for you when it builds a case page; open Undertow to build one." host={host} /> : load.res.ok ? <Case c={load.res.data} host={host} /> : <Failed error={load.res.error} host={host} retry={() => setAttempt((n) => n + 1)} />}
+      {load.status === 'loading' || !host ? <Reading /> : load.res === null ? <Inert title="This block has no case" text="Open Undertow to create a case with a linked Confluence page." host={host} /> : load.res.ok ? <Case c={load.res.data} host={host} /> : <Failed error={load.res.error} host={host} retry={() => setAttempt((n) => n + 1)} />}
     </article>
   );
 }
@@ -104,14 +104,14 @@ const BUILDING: ReworkCase['state'][] = ['draft', 'epic_created', 'stories_creat
 
 function Case({ c, host }: { c: ReworkCase; host: Host }) {
   if (BUILDING.includes(c.state))
-    return <Inert title="Undertow is still building this case" text="The verdict appears here once the rework epic is done and the weeks after it can be compared with the weeks before." host={host} />;
+    return <Inert title="Undertow is still building this case" text="Once the epic is done, this page will track recovery." host={host} />;
   if (c.state === 'failed') {
     const epicUrl = c.epicKey && host.siteUrl ? `${host.siteUrl}/browse/${c.epicKey}` : undefined;
     return (
       <div className="ut-macro__body">
         <Header host={host} path={`/cases/${encodeURIComponent(c.caseId)}?dataset=${c.dataset}`} />
         <Notice tone="problem" icon={<IconAlert size={20} />} title="The case did not finish building">
-          {buildProblem(c)} Open the case in Undertow to try again; nothing is created twice.
+          {buildProblem(c)} Resume the case in Undertow to complete missing steps.
         </Notice>
         {epicUrl && c.epicKey && (
           <TextLink href={epicUrl} external onClick={() => open(epicUrl)}>
@@ -144,7 +144,7 @@ function Case({ c, host }: { c: ReworkCase; host: Host }) {
 
       <section className="ut-macro__lead">
         <h2 className="ut-title ut-macro__verdict">
-          {v.state === 'not_clear' && back < cost ? `${area} hasn’t broken even yet` : verdictHeadline(v.state, area, v.weeksAfter, v.windowWeeks)}
+          {v.state === 'not_clear' && back < cost && !v.activityChanged ? `${area} hasn’t broken even yet` : verdictHeadline(v.state, area, v.weeksAfter, v.windowWeeks)}
         </h2>
       </section>
 
@@ -156,7 +156,10 @@ function Case({ c, host }: { c: ReworkCase; host: Host }) {
             <Figure size="xl" value={Math.max(0, back)} format={hours} caption={`estimated time back after ${v.weeksAfter} ${v.weeksAfter===1?'week':'weeks'}`} />
             <div className="ut-macro__goal">
               <Gauge back={back} cost={cost} />
-              <p className="ut-small">{logged ? 'Cost from Jira worklogs' : 'Planned cost, no worklogs yet'}</p>
+              <p className="ut-small ut-macro__coverage">
+                {cost>0&&<strong>{pct(Math.max(0,back)/cost)} recovered</strong>}
+                {logged?'Jira worklogs':'Planned cost'}
+              </p>
             </div>
           </>
         )}

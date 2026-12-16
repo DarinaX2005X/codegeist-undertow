@@ -73,7 +73,7 @@ export function SettingsScreen() {
     <main className="ut-page us" aria-labelledby="us-title">
       <header className="us__lead ut-gutter">
         <h1 className="ut-display" id="us-title">Jira settings</h1>
-        <p className="ut-lead-text">The first person to save settings owns the private map. Jira and Confluence keep their own permissions.</p>
+        <p className="ut-lead-text">The first person to save owns the private map. Jira and Confluence permissions still apply.</p>
       </header>
 
       <div className="us__body ut-gutter">
@@ -204,15 +204,20 @@ function Section({ id, title, why, children }: { id: string; title: string; why:
 
 function Projects({ list, failed, value, onChange }: { list: ProjectInfo[] | null; failed: string | null; value: string[]; onChange: (v: string[]) => void }) {
   const [all, setAll] = useState(false);
+  const [find,setFind]=useState('');
   if (failed) return <Notice tone="problem" icon={<IconAlert />} title="Jira did not list your projects">{failed}</Notice>;
   if (!list) return <p className="ut-small">Reading the projects you can open</p>;
   if (!list.length) return <p className="ut-body ut-quiet">You cannot open any Jira project on this site yet, so there is nothing to analyse.</p>;
   const sorted = [...list].sort((a, b) => Number(value.includes(b.key)) - Number(value.includes(a.key)) || Number(b.key === 'PLAT') - Number(a.key === 'PLAT'));
   const limit = Math.max(4,value.length);
-  const shown = all ? sorted : sorted.slice(0, limit);
+  const query=find.trim().toLocaleLowerCase();
+  const shown = query ? sorted.filter(p=>(p.key+' '+p.name).toLocaleLowerCase().includes(query)) : all ? sorted : sorted.slice(0, limit);
   const toggle = (k: string) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
   return (
     <div className="us-projects">
+      {list.length>4 && <div className="ut-find"><input type="text" aria-label="Find a project" placeholder="Find a project by name or key" value={find} onChange={e=>setFind(e.target.value)}/>
+        {find && <button type="button" className="ut-iconbtn" onClick={e=>{(e.currentTarget.previousElementSibling as HTMLInputElement|null)?.focus();setFind('');}}>Clear</button>}</div>}
+      {!shown.length && <p role="status" className="ut-small">No matching projects</p>}
       <ul className="us-projects__list">
         {shown.map((p) => (
           <li key={p.key}>
@@ -234,7 +239,7 @@ function Projects({ list, failed, value, onChange }: { list: ProjectInfo[] | nul
           </li>
         ))}
       </ul>
-      {list.length > limit && (
+      {!query && list.length > limit && (
         <Button variant="quiet" onClick={() => setAll((a) => !a)}>
           {all ? 'Show fewer projects' : `Show all ${list.length} projects`}
         </Button>

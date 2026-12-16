@@ -44,6 +44,8 @@ export function Choose({
     chip()?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Home') {e.preventDefault(); setActive(0);}
+    if (e.key === 'End') {e.preventDefault(); setActive(Math.max(0,options.length-1));}
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)); }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(active); }
@@ -60,6 +62,7 @@ export function Choose({
           className="ut-chip uc-choose__chip"
           aria-haspopup="listbox"
           aria-expanded={open}
+          aria-controls={open?id:undefined}
           aria-labelledby={`${id}-l ${id}-v`}
           aria-disabled={disabled || undefined}
           data-open={open || undefined}
@@ -74,7 +77,8 @@ export function Choose({
           <IconChevronDown size={16} />
         </button>
         {open && (
-          <ul className="ut-menu uc-choose__menu" role="listbox" tabIndex={-1} ref={list} onKeyDown={onKey} aria-labelledby={`${id}-l`} aria-activedescendant={`${id}-${active}`}>
+          <ul className="ut-menu uc-choose__menu" role="listbox" id={id} tabIndex={-1} ref={list} onKeyDown={onKey} aria-labelledby={`${id}-l`} aria-activedescendant={`${id}-${active}`}>
+            {!options.length && <li className="ut-small">No available options</li>}
             {options.map((o, i) => (
               <li
                 key={o.id}

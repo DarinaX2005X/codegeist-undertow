@@ -317,10 +317,15 @@ function CheckView({ c, onChange }: { c: ReworkCase; onChange: (c: ReworkCase) =
             </p>
             <p className="uc-check__text">
               {v.changePct != null ? `Rework’s share of time ${v.changePct===0?'held steady':(v.changePct<0?'fell ':'rose ')+pct(Math.abs(v.changePct))} over ${plural(v.weeksAfter,'week')}.` : verdictLead(c,s.now)}
-              {' '}{v.activityChanged?'Workload changed too much to judge the result.':v.state === 'not_clear' && b.back < b.cost ? 'Savings haven’t covered the cost yet.' : VERDICT_WORD[v.state]+'.'}
+              {' '}{v.activityChanged?'Workload changed too much to judge the result.':v.state === 'not_clear' && b.back < b.cost ? '' : VERDICT_WORD[v.state]+'.'}
             </p>
           </> : <p className="uc-check__text">{verdictHeadline(c,s.now)}</p>}
           <div className="uc-check__actions">
+            {b && b.weeksLeft && b.weeksLeft>0 && b.perWeek && !v.activityChanged && v.afterShare!==undefined ?
+              <details className="uc-more uc-outlook">
+                <summary>What would it take to break even?</summary>
+                <p>Recover {fmtH(Math.ceil((b.cost-b.back)*10/13)/10)} h/week over the next 13 weeks. The average so far is {fmtH(b.perWeek)} h/week.</p>
+              </details> : null}
             <Button variant="secondary" onClick={() => s.navigate(`${PATHS.area(c.areaId)}?period=${c.plan.periodKey}`)}>
               Open {c.areaName}
             </Button>

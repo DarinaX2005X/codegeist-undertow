@@ -43,7 +43,7 @@ export function BuildCase({ areaId }: { areaId: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('.uc-choose__menu')) close();
       if (e.key !== 'Tab' || !sheet.current) return;
-      const els = Array.from(sheet.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea,a[href],summary')).filter(el=>el.getClientRects().length);
+      const els = Array.from(sheet.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea,a[href],summary,[tabindex="0"]')).filter(el=>el.getClientRects().length);
       const first = els[0], last = els[els.length - 1];
       if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet.current)) {
         e.preventDefault();
@@ -90,6 +90,7 @@ export function BuildCase({ areaId }: { areaId: string }) {
         retry={plan.status === 'error' ? () => plan.reload() : undefined}
         costs={costs}
         setCost={(k, v) => setCosts((c) => ({ ...c, [k]: v }))}
+        resetCosts={()=>setCosts({})}
         recovery={recovery} setRecovery={setRecovery}
         windowWeeks={windowWeeks}
         setWindowWeeks={setWindowWeeks}
@@ -132,10 +133,10 @@ function useDebounced<T>(value: T, ms: number): T {
 /* ---------- the form ---------- */
 
 function CaseForm({
-  plan, areaName, source, updating, retry, costs, setCost, windowWeeks, setWindowWeeks, recovery, setRecovery, onClose,
+  plan, areaName, source, updating, retry, costs, setCost, resetCosts, windowWeeks, setWindowWeeks, recovery, setRecovery, onClose,
 }: {
   plan: CasePlan; areaName: string; source: string; retry?: () => void; updating: boolean; costs: Record<string, number>; setCost: (k: string, v: number) => void;
-  recovery: number; setRecovery: (n:number)=>void;
+  recovery: number; setRecovery: (n:number)=>void; resetCosts:()=>void;
   windowWeeks: number; setWindowWeeks: (w: number) => void; onClose: () => void;
 }) {
   const s = useShell();
@@ -203,7 +204,7 @@ function CaseForm({
       }
       setDefaults(r.data);
     }
-    setPending(`Starting: creating the epic in ${project}`);
+    setPending(`Creating the epic in ${project}`);
     const r = await api('buildCase', {
       plan,
       epicProjectKey: project,
@@ -240,6 +241,7 @@ function CaseForm({
       <div className="uc-build__body" aria-busy={updating || undefined}>
         <section className="uc-build__epic" aria-labelledby="uc-epic-h">
           <EpicUnderwater plan={plan} costs={costs} setCost={setCost} />
+          {Object.keys(costs).length>0 && <button className="uc-reset-estimates" onClick={resetCosts}>Reset estimates</button>}
         </section>
 
         <section className="uc-build__side" aria-label="What the rework buys and where it goes">
@@ -249,7 +251,7 @@ function CaseForm({
           </div>
 
           <details className="uc-options" open={!bundled || seedBusy || !!rateErr || rateChanged || undefined}>
-          <summary>Review window ({windowWeeks} weeks), hourly rate and Jira settings</summary>
+          <summary>Jira, hourly rate and {windowWeeks}-week review</summary>
           <div className="uc-build__where">
             <div className="uc-build__destination">
             {bundled ? (
@@ -438,7 +440,7 @@ function StoryRow({ st, value, onCost }: { st: CaseStory; value: number | undefi
         <button className="uc-story__toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <span className="ut-body uc-story__title">{st.title}</span>
           <span className="ut-small">
-            {plural(st.receipts.length, 'issue')}
+            {plural(st.receipts.length, 'issue')} totalling {fmtH(rows.reduce((t,r)=>t+r.contribution,0))} h
             <IconChevronDown size={14} />
           </span>
         </button>
@@ -481,7 +483,7 @@ function SampleFirst({ seed, admin }: { seed: ReturnType<typeof useSeed>; admin:
     <div className="uc-samplefirst">
       <p className="ut-label">Sample project</p>
       <p className="ut-small">
-        Creating an epic requires importing the sample into Jira.
+        Import the sample to create a Jira epic.
       </p>
       {busy && <SeedProgress seed={seed} />}
       {seed.error && (

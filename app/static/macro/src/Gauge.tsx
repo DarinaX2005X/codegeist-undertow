@@ -6,7 +6,7 @@ export function Gauge({ back, cost }: { back: number; cost: number }) {
   const fill = Math.max(0, back);
   return (
     <div className="ut-macro__gauge" role="img" aria-label={`${hours(fill)} hours back against ${hours(cost)} hours of cost`}>
-      <span className="ut-macro__gaugefill" style={{ width: `${(fill / scale) * 100}%` }} />
+      <span className="ut-macro__gaugefill" style={{ width: `${(fill / scale) * 100}%` }}>{fill>0 && <i aria-hidden/>}</span>
       <span className="ut-macro__gaugecost" style={{ left: `${(cost / scale) * 100}%` }}>
         <span className="ut-fig-s" style={cost/scale<.4 ? {left:0,right:'auto'}:undefined}>Cost {hours(cost)} h</span>
       </span>

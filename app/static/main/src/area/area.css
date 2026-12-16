@@ -297,3 +297,20 @@
   .ut-area__scenario {gap:12px;padding-block:4px 20px;}
   .ut-cross__name {font-size:13px;}
 }
+
+.ut-find {display:flex;align-items:center;margin:var(--s-4) var(--s-5) 0;position:relative;}
+.ut-find input {width:100%;border-radius:var(--r-1);height:42px;border:1px solid var(--rule-strong);background:var(--inset);font:var(--t-body);color:var(--text);padding-inline:14px 44px;}
+.ut-find input::placeholder {color:var(--text-3);}
+.ut-find button {position:absolute;right:0;}
+.ut-find input:focus-visible {outline:2px solid var(--sea-6);outline-offset:0;}
+.ut-area__scenario .ut-forecast {gap:2px;}
+.ut-area__scenario .ut-forecast input {margin:0;}
+.ut-cross__issues li {position:relative;padding:10px 0;}
+.ut-cross__issues li[data-active] {background:var(--sea-1);box-shadow:0 0 0 5px var(--sea-1);border-radius:var(--r-1);border-color:transparent;}
+.ut-cross__issues li[data-active] .ut-fig-s {color:var(--sea-6);}
+.ut-cross__issues .ut-key {font-weight:650;}
+.ut-cross__evidence .ut-fig-s {font:var(--t-label);}
+.ut-cross__evidence .ut-fig-s .ut-small {color:var(--text-3);}
+.ut-cross__evidence .ut-btn {background:var(--inset);}
+.ut-cross__issues li .ut-issue-trace {position:absolute;inset:0;cursor:pointer;background:none;border:0; width:100%;z-index:1;}
+.ut-cross__issues li a.ut-key {z-index:2;}

@@ -1,11 +1,13 @@
 // The strip under the figure: one column per week, hung from the waterline, tall where the area lost many hours.
 // Built from the kit's check-plot parts (columns, surface line, average mark) at the width of the issue panel.
-import { hours } from '../../../src/issue';
+import { useState } from 'react';
+import { day, hours } from '../../../src/issue';
 import type { AreaResult } from '@engine-types';
 
 const WEEK_MS = 7 * 86_400_000;
 
 export function WeekStrip({ weeks, areaName, now = Date.now() }: { weeks: AreaResult['weekly']; areaName: string; now?: number }) {
+  const [picked, setPicked] = useState<number|null>(null);
   const list = weeks.slice(-13);
   if (list.length < 2) return null;
   const max = Math.max(...list.map((w) => w.leak), 1) * 1.4;
@@ -15,31 +17,40 @@ export function WeekStrip({ weeks, areaName, now = Date.now() }: { weeks: AreaRe
   const y = (h: number) => `${(h / max) * 100}%`;
   const last = list[list.length - 1];
   const partial = !!last && Date.parse(last.weekStart) + WEEK_MS > now;
-  const peakWeek = list[peak];
+  const current=picked??peak;
+  const week = list[current]!;
+  const select=(e:React.PointerEvent<HTMLDivElement>)=>{
+    const r=e.currentTarget.getBoundingClientRect();
+    setPicked(Math.max(0,Math.min(list.length-1,Math.floor((e.clientX-r.left)*list.length/r.width))));
+  };
+  const readout='Week of '+day(week.weekStart)+', '+hours(week.leak)+' h'+(partial && current===list.length-1?' so far':'');
   return (
     <figure className="ut-issue__figure">
       <div
         className="ut-issue__strip"
-        role="img"
-        aria-label={`${areaName}: combined hours each week over the last ${list.length} weeks, from ${hours(Math.min(...list.map((w) => w.leak)))} to ${hours(peakWeek?.leak ?? 0)}, ${hours(avg)} on average`}
+        role="slider" tabIndex={0} aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={current+1}
+        aria-label={areaName+' weekly rework'} aria-valuetext={readout}
+        onKeyDown={e=>{
+          if(e.key==='Home') {e.preventDefault();setPicked(0);}
+          if(e.key==='End') {e.preventDefault();setPicked(list.length-1);}
+          if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();setPicked(Math.max(0,current-1));}
+          if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();setPicked(Math.min(list.length-1,current+1));}
+          if(e.key==='Escape') setPicked(null);
+        }}
+        onPointerMove={select} onPointerDown={select}
+        onBlur={()=>setPicked(null)} onPointerLeave={e=>{if(e.pointerType==='mouse')setPicked(null)}}
       >
         <span className="ut-check__surface" />
-        <svg className="ut-sounding__buoy ut-issue__buoy" width="20" height="14" viewBox="-10 -12 20 14" aria-hidden>
-          <path d="M-4 2 L-3 -8 L3 -8 L4 2 Z" className="ut-buoy__body" />
-        </svg>
+
         {list.map((w, i) => (
-          <span key={w.weekStart} className="ut-check__week" data-partial={(partial && i === list.length - 1) || undefined} style={{ left: `${i * W}%`, width: `${W}%`, height: y(w.leak), animationDelay: `${i * 24}ms` }} />
+          <span key={w.weekStart} className="ut-check__week" data-picked={current===i||undefined} data-partial={(partial && i === list.length - 1) || undefined} style={{ left: `${i * W}%`, width: `${W}%`, height: y(w.leak), animationDelay: `${i * 24}ms` }} />
         ))}
         <span className="ut-check__avg" style={{ left: 0, width: '100%', top: y(avg) }} />
-        {peakWeek && peakWeek.leak > 0 && (
-          <span className="ut-fig-s ut-issue__peak" style={{ left: `${(peak + 0.5) * W}%`, top: y(peakWeek.leak) }}>
-            {hours(peakWeek.leak)} h
-          </span>
-        )}
+        <span className="ut-issue__point" aria-hidden style={{left:(current+.5)*W+'%',top:`max(7px,${y(week.leak)})`}} />
+        <span className="ut-fig-s ut-issue__peak" aria-hidden style={{left: `clamp(32px,${(current+.5)*W}%,100% - 32px)`,top:`max(7px,${y(week.leak)})`}}>{hours(week.leak)} h</span>
       </div>
       <figcaption className="ut-small">
-        {list.length} weeks averaging {hours(avg)} h
-        {partial ? '. Final week incomplete' : ''}.
+        {picked==null ? list.length+' weeks averaging '+hours(avg)+' h'+(partial?'. Final week incomplete.':'.') : readout}
       </figcaption>
     </figure>
   );

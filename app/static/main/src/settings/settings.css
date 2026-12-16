@@ -104,3 +104,18 @@
 .us-more summary:hover,.ust__yours summary:hover {color:var(--sea-6);}
 .us-more .us__section {border:0;}
 .us__say .ut-small {font-size:15px;}
+
+.us-projects .ut-find {margin:0;width:100%;}
+.us-projects .ut-find button {font:var(--t-label);color:var(--sea-6);width:60px;}
+.us-projects .ut-find input {padding-right:64px;}
+.us__body .us-projects__list {display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;}
+.us__body .us-check {background:var(--inset);padding:10px 14px;}
+.us__body .us-check:hover,.us__body .us-check[aria-checked=true] {background:var(--sea-1);}
+.us__controls .uc-choose__menu {width:100%;min-width:0;position:relative;margin-top:5px;top:auto;max-height:240px;}
+.us__controls .uc-choose__menu .ut-menu__row {padding-inline:6px;}
+.us__body .us-check__name {overflow-wrap:anywhere;}
+.us__section .us-projects>.ut-btn {color:var(--sea-6);}
+.us-check__box {border-radius:4px;}
+.us__body .us-projects__list {max-height:330px;overflow:auto;}
+.us__bar {background:var(--inset);}
+@container(max-width:680px){.us__body .us-projects__list {grid-template-columns:1fr;} .us__barin {gap:8px;}}

@@ -17,7 +17,7 @@ import { PATHS, useShell } from '../shell/context';
 import { previousPeriod } from '../shell/periods';
 import { ReceiptsSheet } from './ReceiptsSheet';
 import type { ReceiptsRequest } from './ReceiptsSheet';
-import { quarterBudget, recoveryFrom } from '../cases/Quarter';
+import { quarterBudget, recoveryFrom, RecoveryDial } from '../cases/Quarter';
 import { Trend } from './Trend';
 import { AreaTrench } from './AreaTrench';
 import { Draft, RovoQuestion } from './Assistant';
@@ -116,7 +116,8 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
             </Button>}
           </header>
           {a.leak.hours > 0 ? (
-            <AreaTrench area={kit} onOpen={(kind, name) => setReceipts({
+            <AreaTrench area={kit} onOpen={(kind, name, key) => setReceipts({
+              key,
               area: kit,
               title: `${name} ${where} ${phrase}`,
               hours: kit.byKind[kind],
@@ -127,7 +128,7 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
             <p className="ut-body ut-quiet">No hours associated with fixes or slower features {where} {phrase}.</p>
           )}
           {!noArea && <CaseAction areaName={a.area.name} areaId={a.area.id} plan={plan} recovery={recovery} setRecovery={setRecovery} />}
-          <details className="ut-research"><summary>Weekly hours and related fixes</summary>
+          <details className="ut-research"><summary>Weekly trends and related fixes</summary>
           <div className="ut-area__research">
             <section className="ut-area__section" aria-labelledby="ut-weeks">
               <h2 className="ut-heading" id="ut-weeks">Combined hours each week</h2>
@@ -137,7 +138,7 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
               <section className="ut-area__section" aria-labelledby="ut-clusters">
                 <h2 className="ut-heading" id="ut-clusters">Which fixes belong together?</h2>
                 <Clusters plan={plan.data} kit={kit} onOpen={setReceipts} />
-                <p className="ut-small">Issues grouped by component, label or shared words. Each group becomes one story in the proposal.</p>
+                <p className="ut-small">Each group becomes one proposed story.</p>
               </section>
             )}
             {a.invested.hours > 0 && (
@@ -163,7 +164,7 @@ function AreaBody({ a, map, prevHours, prevLabel, onSaved }: { onSaved: () => vo
             )}
           </section>
           </details>
-          <details className="ut-research"><summary>Reviewers, notes and past cases</summary>
+          <details className="ut-research"><summary>Team and past cases</summary>
           <section className="ut-area__section" aria-labelledby="ut-code">
             <h2 className="ut-heading" id="ut-code">Who could review the work?</h2>
             <DevBlock dev={dev.status === 'ok' ? dev.data : null} failed={dev.status === 'error'} />
@@ -242,11 +243,7 @@ function CaseAction({ areaName, areaId, plan, recovery, setRecovery }: {
   return (
     <section className="ut-area__scenario" aria-label="Rework proposal">
       <div className="ut-forecast">
-        <label htmlFor="ut-area-rate">Expected recovery <b>{recovery}%</b></label>
-        <div className="ut-depth-range">
-          <input id="ut-area-rate" type="range" min="1" max="100" value={recovery} aria-valuetext={recovery + '%'}
-            style={{backgroundSize:(recovery-1)/99*100+'% 6px'}} onChange={e => setRecovery(Number(e.target.value))}/>
-        </div>
+        <RecoveryDial id="ut-area-rate" plan={p} recovery={recovery} setRecovery={setRecovery} />
       </div>
       <div aria-live="polite" aria-atomic="true">
         <p className="ut-small">13-week forecast</p>

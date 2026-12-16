@@ -1,5 +1,6 @@
 // The case's objects: the two sheets it creates (surfacing one by one as they become real), the steps of the build,
 // the hours it gave back against the hours it cost, and the weeks before and after the rework hanging from the surface.
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { router } from '@forge/bridge';
 import { IconAlert, IconCheck, IconEpic, IconOpen, IconPage, IssueKey } from '@kit';
@@ -133,19 +134,31 @@ export function Steps({ steps }: { steps: Step[] }) {
 
 export function Balance({ b, areaName }: { b: HoursBalance; areaName: string }) {
   const covered = Math.max(0, Math.min(1, b.share));
+  const id='coverage-'+useId().replace(/:/g,'');
   return (
     <div className="uc-balance">
       <div className="uc-dial" role="img" aria-label={`${areaName} savings cover ${pct(b.share)} of the ${b.costIsPlanned ? 'planned' : 'actual'} cost`}>
         <svg viewBox="0 0 220 182" aria-hidden>
-          <g fill="none" strokeWidth="9">
-            <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" pathLength="100" stroke="var(--land)" />
-            <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" pathLength="100" stroke="var(--sea-6)" strokeDasharray={`${covered*100} 100`} />
+          <defs>
+            <linearGradient id={id} x1="0" x2="1" y1="0" y2=".75">
+              <stop stopColor="var(--sea-2)"/><stop offset=".62" stopColor="var(--sea-1)"/><stop offset="1" stopColor="var(--sea-0)"/>
+            </linearGradient>
+          </defs>
+          <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" fill="none" stroke={`url(#${id})`} strokeWidth="21"/>
+          <g fill="none" strokeWidth=".55" stroke="var(--sea-3)">
+            {[75,79,83,87,91,95].map(r=><path key={r} d={`M${110-.8660254*r} ${110+.5*r} A${r} ${r} 0 1 1 ${110+.8660254*r} ${110+.5*r}`}/>)}
+          </g>
+          <g fill="none" strokeWidth="20">
+            <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" pathLength="100" stroke="var(--sea-3)" strokeWidth=".5" />
+            <path d="M36.39 152.5 A85 85 0 1 1 183.61 152.5" pathLength="100" stroke="var(--sea-5)" strokeDasharray={`${covered*100} 100`} />
           </g>
           {Array.from({ length: 41 }, (_, i) => (
-            <path key={i} d={i % 10 ? 'M110 9v4' : 'M110 4v10'} stroke={i % 10 ? 'var(--rule-strong)' : 'var(--text-2)'} transform={`rotate(${i*6-120} 110 110)`} />
+            <path key={i} d={i % 10 ? 'M110 7v4' : 'M110 2v10'} stroke={i % 10 ? 'var(--rule-strong)' : 'var(--text-2)'} transform={`rotate(${i*6-120} 110 110)`} />
           ))}
           <g transform={`rotate(${covered*240-120} 110 110)`}>
-            <circle cx="110" cy="25" r="7" fill="var(--flare)" stroke="var(--inset)" strokeWidth="3" />
+            <path d="M110 9v32" stroke="var(--flare)" strokeWidth="1.5"/>
+            <circle cx="110" cy="25" r="6.5" fill="var(--flare)" stroke="var(--inset)" strokeWidth="2.6" />
+            <circle cx="110" cy="25" r="7.5" stroke="var(--flare)" strokeWidth="1" fill="none"/>
           </g>
           <g fontSize="11" fill="var(--text-2)" textAnchor="middle">
             <text x="45" y="170">0</text><text x="175" y="170">100%</text>
