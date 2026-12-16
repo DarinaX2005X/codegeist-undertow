@@ -21,7 +21,9 @@ Undertow maps the hours your team spends fixing recurring Jira problems. Check t
 
 <p align="center"><sub>Recorded in the local app with the Quayside sample. <a href="docs/readme/map.png">Open the still image</a></sub></p>
 
-[Watch the Payments decision and Checkout follow-up](docs/demo.mp4) · MP4, 68 seconds, local sample with simulated integrations.
+[Watch the Payments decision and Checkout follow-up](docs/demo.mp4) · 77 s · [Devpost gallery](docs/gallery)
+
+On a Forge development installation with the built-in Quayside sample, an OAuth client called `check_payoff_development` for Checkout. The answer identified CHK-887 and 15.5 h recovered out of 170.5 h invested (9%). The team-membership sequence uses simulated responses.
 
 ## Try the sample
 
