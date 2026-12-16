@@ -1,4 +1,4 @@
-# Undertow В· Jira required, Confluence optional. See app.rovo below for MCP metadata.
+# Undertow · Jira required, Confluence optional. See app.rovo below for MCP metadata.
 modules:
   jira:globalPage:
     - key: undertow
